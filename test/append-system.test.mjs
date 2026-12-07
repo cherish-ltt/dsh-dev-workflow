@@ -46,8 +46,8 @@ assert.deepEqual(root.commands.list(agent), commands);
 assert.equal(commands.length, 6);
 assert.ok(root.tools.get("dev_ask"));
 assert.deepEqual(await root.skills.list(), skills);
-assert.equal(skills.length, 3);
-console.log("PASS 关闭追加不影响六个命令、工具和三个 Skill");
+assert.equal(skills.length, 4);
+console.log("PASS 关闭追加不影响六个命令、工具和四个 Skill");
 
 fiber.update({ appendSystem: true });
 await fiber.await();

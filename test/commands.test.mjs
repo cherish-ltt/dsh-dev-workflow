@@ -241,7 +241,7 @@ for (const [label, skills, warning] of [
   assert.ok(out.notices.join("|").includes(warning));
   assert.ok(agent.sent[0].includes(warning) && agent.sent[0].includes("报告开头向用户说明"));
   assert.ok(agent.sent[0].includes("## 内置 Prompt Check"));
-  assert.ok(agent.sent[0].includes("## 重新复述用户 Prompt") && agent.sent[0].includes("使用对象、目标、范围、约束和验收"));
+  assert.ok(agent.sent[0].includes("## 重新复述用户 prompt") && agent.sent[0].includes("使用对象、目标、范围、约束和验收"));
   assert.ok(!agent.sent[0].includes("禁止使用的技能正文"));
   check(`${label} 明示原因后使用新版保底`, true);
 }

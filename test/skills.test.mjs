@@ -13,7 +13,7 @@ import ToolRuntime from "@deepseek-ai/dsh-tools";
 import * as workflow from "../lib/index.js";
 import { loadPromptCheck, registerBundledSkills } from "../lib/skills.js";
 
-const names = ["issue-to-pr", "project-audit-review", "prompt-check"];
+const names = ["issue-to-pr", "project-audit-review", "prompt-check", "task-report-generator"];
 const directory = fileURLToPath(new URL("../skills/", import.meta.url));
 const temporary = await mkdtemp(join(tmpdir(), "dsh-dev-workflow-skills-"));
 const root = new Context();
@@ -43,7 +43,7 @@ try {
 		assert.equal(catalog.find((entry) => entry.name === name).path, skill.path);
 		assert.ok(renderSkillContent(skill).includes(skill.content));
 	}
-	console.log("PASS bundled skills expose all three complete bodies and metadata");
+	console.log("PASS bundled skills expose all four complete bodies and metadata");
 
 	const project = join(temporary, "project");
 	const userHome = join(temporary, "user");
@@ -151,7 +151,7 @@ try {
 	assert.equal(root.tools.get("dev_ask"), undefined);
 	const reloadedEntry = root.plugin(workflow);
 	await reloadedEntry;
-	assert.equal((await root.skills.list()).length, 3);
+	assert.equal((await root.skills.list()).length, 4);
 	assert.equal(root.commands.list(agent).length, 6);
 	await reloadedEntry.dispose();
 	console.log("PASS real plugin entry mounts its skill child and permits optional registry reads");
