@@ -1,5 +1,5 @@
 {
-  "source": "@deepseek-ai/dsh-web-frontend@0.2.1-rc.5/dist/assets/index-BXV-oxvX.js: MarkdownText non-streaming renderer gU",
+  "source": "@deepseek-ai/dsh-client-ui-primitives@0.3.0-rc.2/src/client/markdown/MarkdownText.tsx + render.tsx",
   "question": {
     "header": "预览",
     "question": "选择组合？",

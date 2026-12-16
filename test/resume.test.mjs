@@ -6,13 +6,15 @@ import { AttachmentStore } from "@deepseek-ai/dsh-attachment";
 import CommandRuntime from "@deepseek-ai/dsh-commands";
 import FileSystem from "@deepseek-ai/dsh-fs";
 import { createAssistantMessage, createUserMessage } from "@deepseek-ai/dsh-llm";
-import { Session, SessionStore } from "@deepseek-ai/dsh-session";
+import { SessionId } from "@deepseek-ai/dsh-session";
+import { Session, SessionStore } from "@deepseek-ai/dsh-session-store";
 import SessionProjectionRegistry from "@deepseek-ai/dsh-session-projection";
 import { SystemPrompt } from "@deepseek-ai/dsh-system-prompt";
 import ToolRuntime from "@deepseek-ai/dsh-tools";
 import { UserQuestionError } from "@deepseek-ai/dsh-user-questions";
 import WorkingDirectory from "@deepseek-ai/dsh-working-directory";
 import * as workflow from "../lib/index.js";
+import { MemorySessionData } from "./memory-session-data.mjs";
 
 const ACCEPT = "是 — 意图正确，开始执行";
 const REDO = "否 — 意图不正确，我要补充说明后重新分析";
@@ -58,9 +60,13 @@ test("confirmation recovery through native command and session services", async 
 	const operations = [];
 	let plugin;
 	let questions;
+	let sessionSeq = 0;
 
-	function makeAgent({ session, analyze, noUi = false } = {}) {
-		session ??= root.sessions.prepare(undefined, { meta: { cwd: CWD } });
+	async function makeAgent({ session, analyze, noUi = false } = {}) {
+		if (session === undefined) {
+			const data = await root.sessionData.create(SessionId(`resume-${++sessionSeq}`), { cwd: CWD });
+			session = root.sessions.prepare(data, { mode: "create" });
+		}
 		const detach = root.sessions.enter(session);
 		root.sessions.announce(session);
 		const agent = {
@@ -127,6 +133,14 @@ test("confirmation recovery through native command and session services", async 
 		assert.equal(result.kind, "error");
 		assert.match(result.text, /没有可恢复/u);
 	}
+	async function noPendingDetached(agent) {
+		const command = root.commands.find(agent, "dev-resume");
+		const result = await command.handler({
+			agent, rawInput: "", attachments: [], signal: new AbortController().signal, commandId: "detached-check",
+		});
+		assert.equal(result.kind, "error");
+		assert.match(result.text, /没有可恢复/u);
+	}
 	async function accept(agent, operation) {
 		(await question(agent)).answer(ACCEPT);
 		const { result } = await operation.done;
@@ -137,10 +151,11 @@ test("confirmation recovery through native command and session services", async 
 
 	try {
 		await root.plugin(CommandRuntime);
+		await root.plugin(MemorySessionData);
+		await root.plugin(SessionProjectionRegistry);
 		await root.plugin(SessionStore);
 		await root.plugin(SystemPrompt);
 		await root.plugin(ToolRuntime);
-		await root.plugin(SessionProjectionRegistry);
 		await root.plugin(FileSystem);
 		await root.plugin(WorkingDirectory, { defaultDirectory: CWD });
 		await root.plugin(MemoryAttachments);
@@ -160,7 +175,7 @@ test("confirmation recovery through native command and session services", async 
 			["dev-test", /覆盖成功路径、边界条件与错误分支/u],
 		]) {
 			await t.test(`${command}: fresh confirmation resumes original task and executes once`, async () => {
-				const agent = makeAgent();
+				const agent = await makeAgent();
 				const old = await suspend(agent, command);
 				const report = `Full report 1 for ${agent.session.id}`;
 				const resumed = start(agent, "/dev-resume");
@@ -192,7 +207,7 @@ test("confirmation recovery through native command and session services", async 
 
 		for (const redoAgain of [false, true]) {
 			await t.test(`redo preserves corrections and executes the latest report ${redoAgain ? "after another analysis" : "on resume"}`, async () => {
-				const agent = makeAgent();
+				const agent = await makeAgent();
 				const original = start(agent, `/dev-fix ${TASK}`);
 				(await question(agent)).answer(REDO);
 				(await question(agent)).answer(undefined, "Keep the public API");
@@ -227,7 +242,7 @@ test("confirmation recovery through native command and session services", async 
 
 		for (const direct of [false, true]) {
 			await t.test(`resumed ${direct ? "custom answer" : "supplement"} is included without reanalysis`, async () => {
-				const agent = makeAgent();
+				const agent = await makeAgent();
 				await suspend(agent);
 				const resumed = start(agent, "/dev-resume");
 				const fresh = await question(agent);
@@ -245,7 +260,7 @@ test("confirmation recovery through native command and session services", async 
 
 		for (const escape of [false, true]) {
 			await t.test(`${escape ? "Esc" : "cancel"} clears recovery and late acceptance cannot revive it`, async () => {
-				const agent = makeAgent();
+				const agent = await makeAgent();
 				const old = await suspend(agent);
 				const resumed = start(agent, "/dev-resume");
 				const fresh = await question(agent);
@@ -260,7 +275,7 @@ test("confirmation recovery through native command and session services", async 
 		}
 
 		await t.test("late old answers cannot execute or clear new confirmations; concurrent resume rejects", async () => {
-			const agent = makeAgent();
+			const agent = await makeAgent();
 			const old = await suspend(agent);
 			const firstResume = start(agent, "/dev-resume");
 			const first = await question(agent);
@@ -287,12 +302,13 @@ test("confirmation recovery through native command and session services", async 
 		});
 
 		await t.test("state belongs to the exact live Session and a new task replaces the previous task", async () => {
-			const agent = makeAgent();
+			const agent = await makeAgent();
 			const old = await suspend(agent, "dev-feat", "Old task");
-			await noPending(makeAgent());
-			const detached = { ...agent, session: Session.create(agent.session.id, undefined, agent.session.header) };
+			await noPending(await makeAgent());
+			const detachedData = await root.sessionData.create(agent.session.id, { cwd: CWD });
+			const detached = { ...agent, session: Session.fromData(detachedData, { mode: "create" }) };
 			await noPending(detached);
-			const neighbor = makeAgent();
+			const neighbor = await makeAgent();
 			neighbor.session.append("user/message", userMessage("Unrelated session input"), { surfaceOp: "append" });
 			const ownResume = start(agent, "/dev-resume");
 			const ownQuestion = await question(agent);
@@ -323,10 +339,10 @@ test("confirmation recovery through native command and session services", async 
 			["inbox user insertion", (agent) => agent.session.append("agent/inbox/spliced", { target: "next-step", start: 0, inserted: [userMessage("Queued input")] })],
 			["late user-question reply", (agent) => agent.session.append("user/message", userMessage("Answer", { kind: "user-question-reply", callId: "question-1", outcome: "answered" }), { surfaceOp: "append" })],
 			["other command", (agent) => start(agent, "/other-command").done],
-			["cwd change", (agent) => agent.session.append("working-directory/change", { cwd: `${CWD}/test` })],
+			["cwd change", (agent) => agent.session.append("workspace-root/change", { cwd: `${CWD}/test` })],
 		]) {
 			await t.test(`${label} forces reanalysis before fresh confirmation`, async () => {
-				const agent = makeAgent();
+				const agent = await makeAgent();
 				await suspend(agent);
 				await change(agent);
 				const resumed = start(agent, "/dev-resume");
@@ -345,11 +361,11 @@ test("confirmation recovery through native command and session services", async 
 		}
 
 		await t.test("cwd changed while answering prevents execution and remains recoverable for reanalysis", async () => {
-			const agent = makeAgent();
+			const agent = await makeAgent();
 			await suspend(agent);
 			const resumed = start(agent, "/dev-resume");
 			const fresh = await question(agent);
-			agent.session.append("working-directory/change", { cwd: `${CWD}/test` });
+			agent.session.append("workspace-root/change", { cwd: `${CWD}/test` });
 			fresh.answer(ACCEPT);
 			assert.equal((await resumed.done).result.kind, "error");
 			assert.equal(executions(agent).length, 0);
@@ -358,7 +374,7 @@ test("confirmation recovery through native command and session services", async 
 		});
 
 		await t.test("user inbox insertion during confirmation invalidates the active answer", async () => {
-			const agent = makeAgent();
+			const agent = await makeAgent();
 			await suspend(agent);
 			const resumed = start(agent, "/dev-resume");
 			const stale = await question(agent);
@@ -377,7 +393,7 @@ test("confirmation recovery through native command and session services", async 
 		});
 
 		await t.test("runtime-context messages and inbox updates do not invalidate a report", async () => {
-			const agent = makeAgent();
+			const agent = await makeAgent();
 			await suspend(agent);
 			agent.session.append("user/message", userMessage("Runtime context", { kind: "runtime-context" }), { surfaceOp: "append" });
 			const resumed = start(agent, "/dev-resume");
@@ -392,7 +408,7 @@ test("confirmation recovery through native command and session services", async 
 
 		await t.test("completed report survives abort before the next wait poll", async () => {
 			let original;
-			const agent = makeAgent({ analyze(agent, turn) {
+			const agent = await makeAgent({ analyze(agent, turn) {
 				setImmediate(() => { complete(agent, turn); original.controller.abort(); });
 			} });
 			original = start(agent, `/dev-feat ${TASK}`);
@@ -412,7 +428,7 @@ test("confirmation recovery through native command and session services", async 
 			["unclosed turn", undefined, [{ type: "text", text: "No completed turn" }]],
 		]) {
 			await t.test(`${label} cannot become a recoverable complete report`, async () => {
-				const agent = makeAgent({ analyze(agent, turn) {
+				const agent = await makeAgent({ analyze(agent, turn) {
 					output(agent, turn, content, interrupted);
 					if (reason) agent.session.append("turn/end", { turn, reason });
 					agent.status = "idle";
@@ -428,7 +444,7 @@ test("confirmation recovery through native command and session services", async 
 		}
 
 		await t.test("another turn's completed report cannot confirm this task", async () => {
-			const agent = makeAgent({ analyze(agent, turn) { complete(agent, turn + 10, "Unrelated report"); } });
+			const agent = await makeAgent({ analyze(agent, turn) { complete(agent, turn + 10, "Unrelated report"); } });
 			const original = start(agent, `/dev-feat ${TASK}`);
 			await delay(550);
 			original.controller.abort();
@@ -438,7 +454,7 @@ test("confirmation recovery through native command and session services", async 
 		});
 
 		await t.test("aborting a redo before its report completes cannot restore the previous report", async () => {
-			const agent = makeAgent({ analyze(agent, turn) {
+			const agent = await makeAgent({ analyze(agent, turn) {
 				if (turn === 1) complete(agent, turn);
 			} });
 			const original = start(agent, `/dev-feat ${TASK}`);
@@ -454,7 +470,7 @@ test("confirmation recovery through native command and session services", async 
 
 		for (const missingService of [false, true]) {
 			await t.test(`${missingService ? "missing question service" : "NO_PROVIDER"} prevents execution but retains a completed report`, async () => {
-				const agent = makeAgent({ noUi: !missingService });
+				const agent = await makeAgent({ noUi: !missingService });
 				if (missingService) await questions.dispose();
 				try {
 					const { result } = await start(agent, `/dev-feat ${TASK}`).done;
@@ -471,7 +487,7 @@ test("confirmation recovery through native command and session services", async 
 		}
 
 		await t.test("native image and file references survive recovery without another upload", async () => {
-			const agent = makeAgent();
+			const agent = await makeAgent();
 			receipts.set(agent.session, new Map([["file-receipt", file]]));
 			const writes = root.attachments.writes;
 			await suspend(agent, "dev-feat", TASK, [{ type: "file", receiptId: "file-receipt" }, image]);
@@ -482,7 +498,7 @@ test("confirmation recovery through native command and session services", async 
 		});
 
 		await t.test("resume rejects new task arguments without consuming the pending report", async () => {
-			const agent = makeAgent();
+			const agent = await makeAgent();
 			await suspend(agent);
 			const { result } = await start(agent, "/dev-resume Different task").done;
 			assert.equal(result.kind, "error");
@@ -492,31 +508,32 @@ test("confirmation recovery through native command and session services", async 
 		});
 
 		await t.test("session detach clears pending state, including after a same-id session is recreated", async () => {
-			const agent = makeAgent();
+			const agent = await makeAgent();
 			const old = await suspend(agent);
 			agent.detach();
-			await noPending(agent);
+			await noPendingDetached(agent);
 			old.answer(ACCEPT);
 			await nextTurn();
 			assert.equal(executions(agent).length, 0);
-			const replacement = makeAgent({ session: root.sessions.prepare(agent.session.id, { meta: { cwd: CWD } }) });
+			const replacementData = await root.sessionData.create(agent.session.id, { cwd: CWD });
+			const replacement = await makeAgent({ session: root.sessions.prepare(replacementData, { mode: "create" }) });
 			await noPending(replacement);
 		});
 
 		await t.test("detaching a session aborts its active confirmation", async () => {
-			const agent = makeAgent();
+			const agent = await makeAgent();
 			const original = start(agent, `/dev-feat ${TASK}`);
 			const active = await question(agent);
 			agent.detach();
 			assert.equal(active.request.signal.aborted, true);
 			active.answer(ACCEPT);
-			assert.equal((await original.done).result.kind, "error");
-			await noPending(agent);
+			await assert.rejects(original.done, /cannot append outside a SessionStore/u);
+			await noPendingDetached(agent);
 			assert.equal(executions(agent).length, 0);
 		});
 
 		await t.test("plugin unload aborts active confirmation and a remount does not restore memory", async () => {
-			const agent = makeAgent();
+			const agent = await makeAgent();
 			const original = start(agent, `/dev-feat ${TASK}`);
 			const old = await question(agent);
 			await plugin.dispose();
@@ -531,10 +548,10 @@ test("confirmation recovery through native command and session services", async 
 		});
 
 		await t.test("32 completed pending sessions are retained and the next one evicts only the oldest", async () => {
-			const batch = Array.from({ length: 32 }, () => makeAgent({ noUi: true }));
+			const batch = await Promise.all(Array.from({ length: 32 }, () => makeAgent({ noUi: true })));
 			const completed = await Promise.all(batch.map((agent) => start(agent, `/dev-feat ${TASK}`).done));
 			for (const { result } of completed) assert.match(result.text, /没有交互式界面/u);
-			const newest = makeAgent({ noUi: true });
+			const newest = await makeAgent({ noUi: true });
 			assert.match((await start(newest, `/dev-feat ${TASK}`).done).result.text, /没有交互式界面/u);
 			await noPending(batch[0]);
 			const retained = await Promise.all([...batch.slice(1), newest].map((agent) => start(agent, "/dev-resume").done));

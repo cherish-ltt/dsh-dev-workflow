@@ -15,7 +15,7 @@
 ## 安装
 
 ```bash
-dsh plugin --profile web add @ghyper9023/dsh-dev-workflow@0.5.0
+dsh plugin --profile web add @ghyper9023/dsh-dev-workflow@0.6.0
 ```
 
 装完按宿主提示启用或重启对应客户端。把 `web` 换成你的 profile 名即可（内置模板包括 `web`、`headless`、`acp`、`sdk`、`sdk-minimal`）；`dev-*` 的确认卡需要交互界面。`desktop` 由 Electron 管理，npm CLI 不接受其插件管理请求，见[安装细节](#安装细节)。
@@ -24,8 +24,9 @@ dsh plugin --profile web add @ghyper9023/dsh-dev-workflow@0.5.0
 
 | 插件版本 | DSH 基准 | 兼容说明 |
 |---|---|---|
-| `0.5.0` | `0.2.1-rc.5` | 本版精确支持该宿主版本，已验证官方服务；其他版本及客户端需独立验证。 |
-| `0.4.0` | `0.2.1-rc.5` | 上一版本的依赖声明基准；本版沿用相同宿主依赖。 |
+| `0.6.0` | `0.3.0-rc.2` | 本版精确支持该宿主版本，已验证官方服务；其他版本及客户端需独立验证。 |
+| `0.5.0` | `0.2.1-rc.5` | 上一版本的依赖声明基准；本版已升级宿主依赖，未重新测试该历史组合。 |
+| `0.4.0` | `0.2.1-rc.5` | 历史版本的依赖声明基准，本轮未重新测试。 |
 | `0.3.0` | `0.2.1-rc.5` | 历史版本的依赖声明基准，本轮未重新测试。 |
 | `0.1.1`–`0.2.1` | `0.2.1-rc.2` | 历史版本的依赖声明基准，本轮未重新测试这些历史组合。 |
 
@@ -270,7 +271,7 @@ dsh-dev-workflow/
 │   └── release.yml              # 推送 v* tag 创建 GitHub Release
 ├── .version/
 │   ├── UNRELEASED.md            # 未发布变更
-│   └── RELEASE-v0.5.0.md         # 版本日志，同时作为 Release 正文
+│   └── RELEASE-v0.6.0.md         # 版本日志，同时作为 Release 正文
 ├── prompts/
 │   └── APPEND_SYSTEM.md         # 追加到系统提示词末尾的全局规则
 ├── skills/
@@ -310,9 +311,9 @@ for f in lib/*.js test/*.mjs; do node --check "$f"; done
 npm pack --dry-run
 ```
 
-八套测试覆盖命令流程、原生附件、确认恢复、Skill 注册与读取、工具 schema、客户端渲染、提示词追加语义及版本日志完整性。打包预览应包含 `lib/pending-intent.js` 和四个 `skills/<name>/SKILL.md`，不能仅凭仓库存在这些文件就判定安装包完整。
+八套测试覆盖命令流程、原生附件、确认恢复、Skill 注册与读取、工具 schema、客户端渲染、提示词追加语义及版本日志完整性。打包预览应包含 `lib/*.js`、`prompts/APPEND_SYSTEM.md`、`cordis.patch.yml` 与四个 `skills/<name>/SKILL.md`，不能仅凭仓库存在这些文件就判定安装包完整。
 
-v0.5.0 新增随包 `task-report-generator` 并重写 `prompt-check`；本地八套测试、语法检查与打包预览通过，未做真实会话验收。
+v0.6.0 适配 DSH `0.3.0-rc.2` 与 cordis `~4.2.0`，同步运行时、测试与版本说明；本地 `npm ci`、八套自动化测试、语法检查与 `npm pack --dry-run` 通过，未在真实 DSH 会话或浏览器中做手工验收。
 
 v0.4.0 的官方 Web 验收覆盖混合附件的修正、补充与执行，同进程确认恢复，以及多选点击、键盘预览、窄屏长内容和多行补充提交。验收使用本地确定性模型，未验证真实模型或其他客户端；最终独立鼠标悬停复验因浏览器审批超时未完成，相关移动事件由客户端回归测试覆盖。完整记录见 [v0.4.0 发布说明](https://github.com/cherish-ltt/dsh-dev-workflow/releases/tag/v0.4.0)。
 

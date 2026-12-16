@@ -3,11 +3,14 @@ import { createHash } from "node:crypto";
 import { Context, Service } from "@deepseek-ai/cordis";
 import { AttachmentStore, AttachmentError } from "@deepseek-ai/dsh-attachment";
 import CommandRuntime from "@deepseek-ai/dsh-commands";
-import { SessionStore } from "@deepseek-ai/dsh-session";
+import { createAssistantMessage } from "@deepseek-ai/dsh-llm";
+import SessionProjectionRegistry from "@deepseek-ai/dsh-session-projection";
+import { SessionStore } from "@deepseek-ai/dsh-session-store";
 import { SystemPrompt } from "@deepseek-ai/dsh-system-prompt";
 import ToolRuntime from "@deepseek-ai/dsh-tools";
 import { UserQuestionError } from "@deepseek-ai/dsh-user-questions";
 import * as workflow from "../lib/index.js";
+import { MemorySessionData } from "./memory-session-data.mjs";
 
 const image = {
 	type: "image", mediaType: "image/png", name: "screen.png",
@@ -55,9 +58,13 @@ class Questions extends Service {
 }
 
 const root = new Context();
+const agents = [];
+let sessionSeq = 0;
 try {
 	await root.plugin(CommandRuntime);
+	await root.plugin(MemorySessionData);
 	await root.plugin(SessionStore);
+	await root.plugin(SessionProjectionRegistry);
 	await root.plugin(SystemPrompt);
 	await root.plugin(ToolRuntime);
 	const store = root.plugin(MemoryAttachments);
@@ -68,34 +75,39 @@ try {
 	const receipts = new WeakMap();
 	root.commands.registerFileReceiptResolver((agent, receipt) => receipts.get(agent.session)?.get(receipt));
 
-	function makeAgent(answers) {
+	async function makeAgent(answers) {
+		const data = await root.sessionData.create(`attachments-${++sessionSeq}`, { cwd: "/tmp" });
+		const session = root.sessions.prepare(data, { mode: "create" });
+		const detach = root.sessions.enter(session);
+		root.sessions.announce(session);
 		const agent = {
-			session: root.sessions.create(undefined, { meta: { cwd: "/tmp" } }),
+			session, detach,
 			status: "idle", sent: [], asked: [], answers: [...answers],
 			followup(message) {
 				this.sent.push(message);
 				if (!message.content[0].text.startsWith("[pre-check]")) return;
 				this.status = "running";
-				root.emit("session/event", this.session, { type: "turn/start", data: { turn: this.sent.length } });
-				root.emit("session/event", this.session, { type: "user/message", data: message });
+				this.session.append("turn/start", { turn: this.sent.length });
+				this.session.append("user/message", message, { surfaceOp: "append" });
 				setTimeout(() => {
 					this.status = "idle";
-					root.emit("session/event", this.session, {
-						type: "assistant/message", time: Date.now() + 1,
-						data: { turn: this.sent.length, message: { content: [{ type: "text", text: `Report ${this.sent.length}` }] } },
-					});
-					root.emit("session/event", this.session, { type: "turn/end", data: { turn: this.sent.length, reason: { kind: "completed" } } });
+					this.session.append("assistant/message", {
+						turn: this.sent.length, step: 1, stream: [],
+						message: createAssistantMessage({ content: [{ type: "text", text: `Report ${this.sent.length}` }], source: { provider: "test", model: "test" } }),
+					}, { surfaceOp: "append" });
+					this.session.append("turn/end", { turn: this.sent.length, reason: { kind: "completed" } });
 				}, 0);
 			},
 		};
 		receipts.set(agent.session, new Map([["uploaded-file", file]]));
+		agents.push(agent);
 		return agent;
 	}
 	const run = (agent, line, attachments = submitted, signal = new AbortController().signal) =>
 		root.commands.execute(agent, line, attachments, signal);
 
 	for (const name of ["dev-pre-check", "dev-feat", "dev-fix", "dev-refactor", "dev-test"]) {
-		const agent = makeAgent([answer(redo), answer(undefined, "Only change the layout"), answer(supplement), answer(undefined, "Keep the file content")]);
+		const agent = await makeAgent([answer(redo), answer(undefined, "Only change the layout"), answer(supplement), answer(undefined, "Keep the file content")]);
 		const writes = root.attachments.writes;
 		const { result } = await run(agent, `/${name} Use the attached materials`);
 		assert.equal(result.kind, "success", result.text);
@@ -116,7 +128,7 @@ try {
 	}
 
 	for (const attachments of [[image], [submitted[0]], []]) {
-		const agent = makeAgent([answer(accept)]);
+		const agent = await makeAgent([answer(accept)]);
 		const { result } = await run(agent, "/dev-feat Task", attachments);
 		assert.equal(result.kind, "success", result.text);
 		assert.deepEqual(agent.sent[0].content.slice(1).map((block) => block.type), attachments.map((block) => block.type));
@@ -124,7 +136,7 @@ try {
 	}
 	console.log("PASS image-only, file-only and existing text-only inputs");
 
-	const onlyAttachments = makeAgent([answer(undefined, "Explain the materials"), answer(accept)]);
+	const onlyAttachments = await makeAgent([answer(undefined, "Explain the materials"), answer(accept)]);
 	assert.equal((await run(onlyAttachments, "/dev-pre-check")).result.kind, "success");
 	assert.equal(onlyAttachments.asked[0][0].id, "task");
 	assert.match(onlyAttachments.sent[0].content[0].text, /Explain the materials/u);
@@ -133,12 +145,12 @@ try {
 
 	for (const name of ["dev-pre-check", "dev-feat", "dev-fix", "dev-refactor", "dev-test"]) {
 		for (const cancelled of [false, true]) {
-			const agent = makeAgent([answer(cancelled ? "取消" : undefined)]);
+			const agent = await makeAgent([answer(cancelled ? "取消" : undefined)]);
 			await run(agent, `/${name}${cancelled ? " Task" : ""}`);
 			assert.equal(agent.sent.length, cancelled ? 1 : 0);
 		}
 		const controller = new AbortController();
-		const aborted = makeAgent([(request) => { controller.abort(); return answer(accept)(request); }]);
+		const aborted = await makeAgent([(request) => { controller.abort(); return answer(accept)(request); }]);
 		await assert.rejects(run(aborted, `/${name} Task`, submitted, controller.signal), /abort/iu);
 		assert.equal(aborted.sent.length, 1);
 	}
@@ -149,7 +161,7 @@ try {
 		[[{ ...image, data: "not-base64" }], /canonical base64/u],
 		[[{ ...image, mediaType: "image/gif" }], /not accepted/u],
 	]) {
-		const agent = makeAgent([]);
+		const agent = await makeAgent([]);
 		const writes = root.attachments.writes;
 		const { result } = await run(agent, "/dev-fix Task", attachments);
 		assert.equal(result.kind, "error");
@@ -157,7 +169,7 @@ try {
 		assert.equal(root.attachments.writes, writes);
 		assert.equal(agent.sent.length, 0);
 	}
-	const otherSession = makeAgent([]);
+	const otherSession = await makeAgent([]);
 	receipts.delete(otherSession.session);
 	const rejectedFile = await run(otherSession, "/dev-fix Task");
 	assert.equal(rejectedFile.result.kind, "error");
@@ -167,22 +179,22 @@ try {
 
 	const writeFailure = root.attachments.saveImage;
 	root.attachments.saveImage = async () => { throw new AttachmentError("Cannot store fixture", "ATTACHMENT_WRITE_FAILED"); };
-	const failedStorage = makeAgent([]);
+	const failedStorage = await makeAgent([]);
 	assert.equal((await run(failedStorage, "/dev-fix Task", [image])).result.kind, "error");
 	assert.equal(failedStorage.sent.length, 0);
 	root.attachments.saveImage = writeFailure;
 	await questions.dispose();
-	const noUi = makeAgent([]);
+	const noUi = await makeAgent([]);
 	const noUiResult = await run(noUi, "/dev-fix Task");
 	assert.equal(noUiResult.result.kind, "error");
 	assert.match(noUiResult.result.text, /没有交互式界面/u);
 	assert.equal(noUi.sent.length, 1);
 	await root.plugin(Questions);
-	const noProvider = makeAgent([() => { throw new UserQuestionError("No answerer", "NO_PROVIDER"); }]);
+	const noProvider = await makeAgent([() => { throw new UserQuestionError("No answerer", "NO_PROVIDER"); }]);
 	assert.equal((await run(noProvider, "/dev-fix Task")).result.kind, "error");
 	assert.equal(noProvider.sent.length, 1);
 	await store.dispose();
-	const missingStorage = makeAgent([]);
+	const missingStorage = await makeAgent([]);
 	const missing = await run(missingStorage, "/dev-fix Task");
 	assert.equal(missing.result.kind, "error");
 	assert.match(missing.result.text, /no attachment store/u);
@@ -190,5 +202,6 @@ try {
 	console.log("PASS storage errors, missing storage, missing question service and absent answerer fail explicitly without execution");
 	console.log("\nALL PASS");
 } finally {
+	for (const agent of agents) agent.detach();
 	await root.fiber.dispose();
 }

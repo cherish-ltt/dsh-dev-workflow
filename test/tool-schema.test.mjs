@@ -60,7 +60,7 @@ const previewTool = createDevAskTool({ get: () => ({ ask: async (request) => {
 await previewTool.execute({ questions: [{ ...questions[0], options: questions[0].options.map((option, index) => ({ ...option, preview: `#### 选项 ${index + 1}\n\n正文` })) }] }, {});
 check("预览请求使用行内代码载荷标记", previewRequest.questions[0].detail.startsWith("`dsh-dev-ask-preview-v1`\n\n"));
 check("预览边界与普通标题隔离", previewRequest.questions[0].detail.includes("#### `dsh-dev-ask-option-1`\n\n#### 选项 1\n\n正文"));
-const previewFixture = JSON.parse(readFileSync(new URL("./fixtures/dsh-preview-0.2.1-rc.5.json", import.meta.url), "utf8"));
+const previewFixture = JSON.parse(readFileSync(new URL("./fixtures/dsh-preview-0.3.0-rc.2.json", import.meta.url), "utf8"));
 await previewTool.execute({ questions: [previewFixture.question] }, {});
 check("工具载荷与官方渲染器验收输入一致", previewRequest.questions[0].detail === previewFixture.detail);
 

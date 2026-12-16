@@ -5,8 +5,11 @@ import { Context } from "@deepseek-ai/cordis";
 import CommandRuntime from "@deepseek-ai/dsh-commands";
 import ToolRuntime from "@deepseek-ai/dsh-tools";
 import SkillRegistry from "@deepseek-ai/dsh-skill";
+import SessionProjectionRegistry from "@deepseek-ai/dsh-session-projection";
 import { SystemPrompt, renderPrompt } from "@deepseek-ai/dsh-system-prompt";
 import * as workflow from "../lib/index.js";
+import { MemorySessionData } from "./memory-session-data.mjs";
+import { installToolRoot } from "./tool-root.mjs";
 
 let failures = 0;
 function check(label, cond, extra = "") {
@@ -15,12 +18,16 @@ function check(label, cond, extra = "") {
 }
 
 const EXPECTED = readFileSync(fileURLToPath(new URL("../prompts/APPEND_SYSTEM.md", import.meta.url)), "utf-8");
+const EXPECTED_RENDERED = EXPECTED.trim();
 
 // 用真实的 SystemPrompt 服务验证拼接语义，而不是只验证注册参数
 const root = new Context();
+await root.plugin(MemorySessionData);
+await root.plugin(SessionProjectionRegistry);
 await root.plugin(SystemPrompt, { personaPrefix: "DEPLOYMENT PERSONA" });
 await root.plugin(CommandRuntime);
 await root.plugin(ToolRuntime);
+installToolRoot(root);
 await root.plugin(SkillRegistry);
 root.systemPrompt.variable("model", () => "test-model");
 root.systemPrompt.section({ name: "tool:bash", order: 1000, text: "BASH GUIDANCE" });
@@ -32,8 +39,10 @@ const fiber = await root.plugin(workflow);
 const after = renderPrompt(await root.systemPrompt.assemble({}));
 
 check("原提示词逐字保留", after.startsWith(before), `${before.length} -> ${after.length}`);
-check("追加内容落在末尾", after.endsWith(EXPECTED));
-check("长度差恰为分隔符加文件", after.length - before.length === 2 + EXPECTED.length);
+check("追加内容落在末尾", after.endsWith(EXPECTED_RENDERED));
+check("长度差恰为分隔符加文件", after.length - before.length === 2 + EXPECTED_RENDERED.length);
+const appended = (await root.systemPrompt.assemble({})).sections.find((section) => section.name === "dev-workflow:append-system");
+check("追加 section 原文与文件一致", appended?.text === EXPECTED && appended.interpolate === false);
 check("原有 section 未被替换", after.includes("BASH GUIDANCE") && after.includes("DEPLOYMENT PERSONA"));
 
 const agent = { session: { header: { cwd: process.cwd() }, meta: {} } };

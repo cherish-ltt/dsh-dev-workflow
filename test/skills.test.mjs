@@ -8,10 +8,13 @@ import CommandRuntime from "@deepseek-ai/dsh-commands";
 import { createScope } from "@deepseek-ai/dsh-scope";
 import SkillRegistry, { renderSkillContent } from "@deepseek-ai/dsh-skill";
 import * as filesystemSkills from "@deepseek-ai/dsh-skill-filesystem";
+import SessionProjectionRegistry from "@deepseek-ai/dsh-session-projection";
 import { SystemPrompt } from "@deepseek-ai/dsh-system-prompt";
 import ToolRuntime from "@deepseek-ai/dsh-tools";
 import * as workflow from "../lib/index.js";
 import { loadPromptCheck, registerBundledSkills } from "../lib/skills.js";
+import { MemorySessionData } from "./memory-session-data.mjs";
+import { installToolRoot } from "./tool-root.mjs";
 
 const names = ["issue-to-pr", "project-audit-review", "prompt-check", "task-report-generator"];
 const directory = fileURLToPath(new URL("../skills/", import.meta.url));
@@ -133,9 +136,12 @@ try {
 	assert.deepEqual(await root.skills.list(lookup), []);
 	console.log("PASS provider disposal removes skills and remount registers them again");
 
+	await root.plugin(MemorySessionData);
+	await root.plugin(SessionProjectionRegistry);
 	await root.plugin(SystemPrompt);
 	await root.plugin(CommandRuntime);
 	await root.plugin(ToolRuntime);
+	installToolRoot(root);
 	const entry = root.plugin(workflow);
 	await entry;
 	assert.deepEqual((await root.skills.list()).map((skill) => skill.name), names);

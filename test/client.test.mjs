@@ -86,6 +86,14 @@ class Node {
 		if (this.nodeType === 3) return this.value;
 		return this.childNodes.map((node) => node.textContent).join("");
 	}
+	set textContent(value) {
+		if (this.nodeType === 3) {
+			this.value = String(value);
+			return;
+		}
+		this.childNodes = [];
+		this.append(text(String(value)));
+	}
 	getAttribute(name) {
 		return this.attrs[name] ?? null;
 	}
@@ -351,7 +359,7 @@ check("重复扫描幂等", body.querySelectorAll("[data-dsh-dev-ask-preview]").
 // 5. 样式只注入一次
 check("样式只注入一次", styleTags.length === 1, String(styleTags.length));
 
-const previewFixture = JSON.parse(readFileSync(new URL("./fixtures/dsh-preview-0.2.1-rc.5.json", import.meta.url), "utf8"));
+const previewFixture = JSON.parse(readFileSync(new URL("./fixtures/dsh-preview-0.3.0-rc.2.json", import.meta.url), "utf8"));
 const renderedBody = cardBody(null, [0, 1], previewFixture.question.options.map((option) => option.label), true);
 const renderedDetail = renderedBody.children[0];
 renderedDetail.replaceChildren(el("div", {}, ...previewFixture.rendered.map(renderedNode)));
@@ -403,9 +411,46 @@ bodies.push(removedBody);
 observers[0].callback();
 removedButtons[1].fire("focus");
 check("重新挂载卡片后恢复预览交互", removedBody.dataset.dshDevAskPanel === "" && removedDetail.style.display === "none");
+
+const titled = cardBody(["标题预览甲", "标题预览乙"]);
+const oldTitle = el("div", { class: "Mbwy4a_questionTitle" }, el("h2", {}, "选择组合？"));
+titled.childNodes.unshift(oldTitle);
+oldTitle.parentElement = titled;
+bodies.push(titled);
+observers[0].callback();
+check("前置标题被标记为 lead", titled.dataset.dshDevAskPanel === "" && oldTitle.dataset.dshDevAskLead === "" && titled.children[0] === oldTitle);
+check("注入样式包含 lead 排序规则", styleTags[0].textContent.includes("[data-dsh-dev-ask-panel]>[data-dsh-dev-ask-lead]{flex:0 0 100%;order:0}"));
+
+const newTitle = el("div", { class: "Mbwy4a_questionTitle" }, el("h2", {}, "更新后的标题"));
+titled.childNodes[0] = newTitle;
+newTitle.parentElement = titled;
+observers[0].callback();
+check("前置标题变更后重新绑定并清理旧标记", oldTitle.dataset.dshDevAskLead === undefined && newTitle.dataset.dshDevAskLead === "" && titled.dataset.dshDevAskPanel === "");
+
+bodies.splice(bodies.indexOf(titled), 1);
+observers[0].callback();
+check("移除卡片后清除前置标题标记", newTitle.dataset.dshDevAskLead === undefined && titled.dataset.dshDevAskPanel === undefined);
+
+bodies.push(titled);
+observers[0].callback();
+check("重新挂载卡片后恢复前置标题标记", newTitle.dataset.dshDevAskLead === "" && titled.dataset.dshDevAskPanel === "");
+
+const titledDetail = titled.children[1];
+titledDetail.replaceChildren(el("div", {}, el("h4", {}, "选项 1"), el("p", {}, "切题后的普通报告")));
+observers[0].callback();
+check("卡片被普通报告替换后清除前置标题标记", newTitle.dataset.dshDevAskLead === undefined && titled.dataset.dshDevAskPanel === undefined);
+
+const unloadTitled = cardBody(["卸载预览"]);
+const unloadTitle = el("div", { class: "Mbwy4a_questionTitle" }, el("h2", {}, "卸载标题"));
+unloadTitled.childNodes.unshift(unloadTitle);
+unloadTitle.parentElement = unloadTitled;
+bodies.push(unloadTitled);
+observers[0].callback();
+check("卸载前卡片前置标题保持 lead 标记", unloadTitle.dataset.dshDevAskLead === "" && unloadTitled.dataset.dshDevAskPanel === "");
 disposers.forEach((dispose) => dispose());
 check("插件卸载后断开全部观察器", observers.every((observer) => !observer.active) && resizeObservers.every((observer) => !observer.active));
 check("插件卸载后恢复全部卡片和历史正文", bodies.every((node) => node.dataset.dshDevAskPanel === undefined && node.querySelectorAll("*").every((child) => child.dataset.dshDevAskHidden === undefined && child.style.display !== "none")) && previewHistory.dataset.dshDevAskHidden === undefined && previewHistory.style.display !== "none");
+check("插件卸载后清除前置标题标记", unloadTitle.dataset.dshDevAskLead === undefined && unloadTitled.dataset.dshDevAskPanel === undefined);
 removedDetail.replaceChildren(el("p", {}, "切题后的普通完整报告"));
 removedButtons[0].fire("click");
 removedButtons[1].fire("focus");
