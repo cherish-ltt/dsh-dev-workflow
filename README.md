@@ -1,6 +1,6 @@
 # @ghyper9023/dsh-dev-workflow
 
-> [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 dev 工作流插件：五个任务命令、`/dev-resume` 确认恢复、`dev_ask` 结构化提问工具、四个原生 Skill 与追加全局规则。
+> [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 dev 工作流插件：五个任务命令、`/dev-resume` 确认恢复、`dev_ask` 结构化提问工具、八个原生 Skill 与追加全局规则。
 
 ## 核心理念
 
@@ -15,7 +15,7 @@
 ## 安装
 
 ```bash
-dsh plugin --profile web add @ghyper9023/dsh-dev-workflow@0.7.0
+dsh plugin --profile web add @ghyper9023/dsh-dev-workflow@0.8.0
 ```
 
 装完按宿主提示启用或重启对应客户端。把 `web` 换成你的 profile 名即可（内置模板包括 `web`、`headless`、`acp`、`sdk`、`sdk-minimal`）；`dev-*` 的确认卡需要交互界面。`desktop` 由 Electron 管理，npm CLI 不接受其插件管理请求，见[安装细节](#安装细节)。
@@ -24,8 +24,9 @@ dsh plugin --profile web add @ghyper9023/dsh-dev-workflow@0.7.0
 
 | 插件版本 | DSH 基准 | 兼容说明 |
 |---|---|---|
-| `0.7.0` | `0.3.0-rc.3` | 本版精确支持该宿主版本，已验证官方服务；其他版本及客户端需独立验证。 |
-| `0.6.0` | `0.3.0-rc.2` | 上一版本的依赖声明基准；本版已升级宿主依赖，未重新测试该历史组合。 |
+| `0.8.0` | `0.3.0-rc.4` | 本版精确支持该宿主版本，已验证官方服务；其他版本及客户端需独立验证。 |
+| `0.7.0` | `0.3.0-rc.3` | 上一版本的依赖声明基准；本版已升级宿主依赖，未重新测试该历史组合。 |
+| `0.6.0` | `0.3.0-rc.2` | 历史版本的依赖声明基准，本轮未重新测试。 |
 | `0.5.0` | `0.2.1-rc.5` | 历史版本的依赖声明基准，本轮未重新测试。 |
 | `0.4.0` | `0.2.1-rc.5` | 历史版本的依赖声明基准，本轮未重新测试。 |
 | `0.3.0` | `0.2.1-rc.5` | 历史版本的依赖声明基准，本轮未重新测试。 |
@@ -48,6 +49,10 @@ DSH 会检查插件声明的兼容范围；不要用 `alpha` 或强制忽略兼�
 | `task-report-generator` | Skill | 任务收尾统一输出结果、前后对比与自我 Review |
 | `project-audit-review` | Skill | 验证项目问题并交付 Issue，不修复正式代码 |
 | `issue-to-pr` | Skill | 检查协作状态、认领 Issue、修复验证并交付 PR |
+| `blackbox-test` | Skill | 补充黑盒测试覆盖并交付缺陷 Issue，不修复业务代码 |
+| `deep-optimize` | Skill | 基于实测基线深度优化性能或精简代码库 |
+| `pr-review-merge` | Skill | 按风险审查、验证、合并 PR 并清理无用分支 |
+| `project-feature-discovery` | Skill | 探索并评估高价值新功能需求 Issue |
 | 追加系统提示词 | 提示词 section | 默认开启，可独立关闭的新版八节全局行为规则 |
 
 ## 安装细节
@@ -77,7 +82,7 @@ Desktop 可使用其插件界面或内置命令管理已初始化的 profile。�
 
 ## Skill 注册与维护
 
-四个技能放在 `skills/<name>/SKILL.md`，随 npm 安装包一起分发。插件通过 DSH 官方 `dsh-skill-filesystem` provider 注册到原生 `skills` 服务，不复制到用户目录，也不使用私有技能注册表。宿主提供技能目录和加载工具时，可按普通 DSH Skill 发现、读取它们；注册本身不会自动执行审查、创建 Issue 或发布 PR。
+八个技能放在 `skills/<name>/SKILL.md`，随 npm 安装包一起分发。插件通过 DSH 官方 `dsh-skill-filesystem` provider 注册到原生 `skills` 服务，不复制到用户目录，也不使用私有技能注册表。宿主提供技能目录和加载工具时，可按普通 DSH Skill 发现、读取它们；注册本身不会自动执行审查、创建 Issue 或发布 PR。
 
 插件的 `dev-workflow` provider 只扫描包内 `skills/`，以原生 `bundled` 优先级参与合并，不重复扫描项目或用户目录。宿主启用默认文件系统 provider 时，同名技能沿用 DSH 原生优先级：
 
@@ -237,7 +242,7 @@ Desktop 可使用其插件界面或内置命令管理已初始化的 profile。�
 
 `prompts/APPEND_SYSTEM.md` 在插件加载时注册为一个独立的 prompt section，追加到系统提示词末尾，原有提示词逐字保留。
 
-`appendSystem` 默认为 `true`。若已有个人或组织规则，可在 profile 的 `cordis.patch.yml` 为插件配置 `false`，保留五个任务命令、`/dev-resume`、`dev_ask` 和四个内置 Skill：
+`appendSystem` 默认为 `true`。若已有个人或组织规则，可在 profile 的 `cordis.patch.yml` 为插件配置 `false`，保留五个任务命令、`/dev-resume`、`dev_ask` 和八个内置 Skill：
 
 ```yaml
 - id: dev-workflow
@@ -272,14 +277,18 @@ dsh-dev-workflow/
 │   └── release.yml              # 推送 v* tag 创建 GitHub Release
 ├── .version/
 │   ├── UNRELEASED.md            # 未发布变更
-│   └── RELEASE-v0.7.0.md         # 版本日志，同时作为 Release 正文
+│   └── RELEASE-v0.8.0.md         # 版本日志，同时作为 Release 正文
 ├── prompts/
 │   └── APPEND_SYSTEM.md         # 追加到系统提示词末尾的全局规则
 ├── skills/
 │   ├── prompt-check/SKILL.md     # 需求理解与确认的主要指导
 │   ├── task-report-generator/SKILL.md # 最终交付报告结构
 │   ├── project-audit-review/SKILL.md
-│   └── issue-to-pr/SKILL.md
+│   ├── issue-to-pr/SKILL.md
+│   ├── blackbox-test/SKILL.md
+│   ├── deep-optimize/SKILL.md
+│   ├── pr-review-merge/SKILL.md
+│   └── project-feature-discovery/SKILL.md
 ├── lib/
 │   ├── index.js                 # 插件入口：注册命令、工具、技能、提示词 section
 │   ├── append-system.js         # 追加系统提示词
@@ -312,9 +321,9 @@ for f in lib/*.js test/*.mjs; do node --check "$f"; done
 npm pack --dry-run
 ```
 
-八套测试覆盖命令流程、原生附件、确认恢复、Skill 注册与读取、工具 schema、客户端渲染、提示词追加语义及版本日志完整性。打包预览应包含 `lib/*.js`、`prompts/APPEND_SYSTEM.md`、`cordis.patch.yml` 与四个 `skills/<name>/SKILL.md`，不能仅凭仓库存在这些文件就判定安装包完整。
+八套测试覆盖命令流程、原生附件、确认恢复、Skill 注册与读取、工具 schema、客户端渲染、提示词追加语义及版本日志完整性。打包预览应包含 `lib/*.js`、`prompts/APPEND_SYSTEM.md`、`cordis.patch.yml` 与八个 `skills/<name>/SKILL.md`，不能仅凭仓库存在这些文件就判定安装包完整。
 
-v0.7.0 适配 DSH `0.3.0-rc.3` 与 cordis `~4.2.1`，同步依赖声明、测试 fixture 与版本说明；本地 `npm ci`、八套自动化测试、语法检查与 `npm pack --dry-run` 通过，未在真实 DSH 会话或浏览器中做手工验收。
+v0.8.0 新增四个随包技能并适配 DSH `0.3.0-rc.4` 与 cordis `~4.2.1`，同步依赖声明、测试 fixture 与版本说明；本地 `npm ci`、八套自动化测试、语法检查与 `npm pack --dry-run` 通过，未在真实 DSH 会话或浏览器中做手工验收。
 
 v0.4.0 的官方 Web 验收覆盖混合附件的修正、补充与执行，同进程确认恢复，以及多选点击、键盘预览、窄屏长内容和多行补充提交。验收使用本地确定性模型，未验证真实模型或其他客户端；最终独立鼠标悬停复验因浏览器审批超时未完成，相关移动事件由客户端回归测试覆盖。完整记录见 [v0.4.0 发布说明](https://github.com/cherish-ltt/dsh-dev-workflow/releases/tag/v0.4.0)。
 
