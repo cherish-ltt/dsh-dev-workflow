@@ -1,6 +1,6 @@
 # @ghyper9023/dsh-dev-workflow
 
-> [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 dev 工作流插件：五个任务命令、`/dev-resume` 确认恢复、`dev_ask` 结构化提问工具、八个原生 Skill 与追加全局规则。
+> [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 dev 工作流插件：五个任务命令、`/dev-resume` 确认恢复、`dev_ask` 结构化提问工具、九个原生 Skill 与追加全局规则。
 
 ## 核心理念
 
@@ -8,7 +8,7 @@
 
 - **技能优先**：需求理解由可编辑的 `prompt-check` 指导，不再以硬编码文本作为主要来源；技能不可用时明确提示并使用新版内置流程。
 - **确认后执行**：只读探索、关键澄清、需求报告、确认卡、正式工作；已确认的常规操作和实施计划不重复确认。
-- **如实交付**：全局规则要求报告结果、自我 Review 和可观察的前后对比，不把计划或预期当作实测；任务收尾读取 `task-report-generator`，按统一结构交付报告。
+- **如实交付**：全局规则要求报告结果、自我 Review 和可观察的前后对比，不把计划或预期当作实测；确认执行后由代码注入 `task-report-generator`，按统一结构交付报告。
 
 这些是提示词约束和命令流程控制，不是文件系统沙箱，也不能保证模型始终遵守所有指令。
 
@@ -46,7 +46,8 @@ DSH 会检查插件声明的兼容范围；不要用 `alpha` 或强制忽略兼�
 | `/dev-resume` | 斜杠命令 | 在原会话恢复最近一次完整待确认报告 |
 | `dev_ask` | 工具 | 结构化提问：需求澄清、方案取舍、分轮追问 |
 | `prompt-check` | Skill | 先探索真实项目，再复述需求并等待确认 |
-| `task-report-generator` | Skill | 任务收尾统一输出结果、前后对比与自我 Review |
+| `sol-decision-council` | Skill | 太阳议会：先查证、多轮提案问答与终版蓝图签署的方法论指导 |
+| `task-report-generator` | Skill | 任务收尾统一输出结果、前后对比、自我 Review 与重述预测 |
 | `project-audit-review` | Skill | 验证项目问题并交付 Issue，不修复正式代码 |
 | `issue-to-pr` | Skill | 检查协作状态、认领 Issue、修复验证并交付 PR |
 | `blackbox-test` | Skill | 补充黑盒测试覆盖并交付缺陷 Issue，不修复业务代码 |
@@ -82,7 +83,7 @@ Desktop 可使用其插件界面或内置命令管理已初始化的 profile。�
 
 ## Skill 注册与维护
 
-八个技能放在 `skills/<name>/SKILL.md`，随 npm 安装包一起分发。插件通过 DSH 官方 `dsh-skill-filesystem` provider 注册到原生 `skills` 服务，不复制到用户目录，也不使用私有技能注册表。宿主提供技能目录和加载工具时，可按普通 DSH Skill 发现、读取它们；注册本身不会自动执行审查、创建 Issue 或发布 PR。
+九个技能放在 `skills/<name>/SKILL.md`，随 npm 安装包一起分发。插件通过 DSH 官方 `dsh-skill-filesystem` provider 注册到原生 `skills` 服务，不复制到用户目录，也不使用私有技能注册表。宿主提供技能目录和加载工具时，可按普通 DSH Skill 发现、读取它们；注册本身不会自动执行审查、创建 Issue 或发布 PR。
 
 插件的 `dev-workflow` provider 只扫描包内 `skills/`，以原生 `bundled` 优先级参与合并，不重复扫描项目或用户目录。宿主启用默认文件系统 provider 时，同名技能沿用 DSH 原生优先级：
 
@@ -100,9 +101,9 @@ Desktop 可使用其插件界面或内置命令管理已初始化的 profile。�
 
 例如在项目 `.agents/skills/prompt-check/SKILL.md` 保存同名技能，即可在该项目覆盖随包版本。优先级更高的同名技能不会与随包正文拼接；检查实际加载来源，避免误以为修改了未被选中的文件也会生效。
 
-每轮需求复述前都通过原生服务读取当前 `prompt-check` 正文，包括用户修正后重新分析、超时重试。只修改已发现技能的正文时，**下次读取就会生效，无需修改 JavaScript 或重启插件**；已发送的历史消息不会被追溯替换。新增、重命名或修改 frontmatter 由宿主目录监听更新发现结果。修改已安装 npm 包可能被升级覆盖，长期定制宜使用项目或用户技能目录。
+每轮需求复述前都通过原生服务读取当前 `prompt-check` 与 `sol-decision-council` 正文，包括用户修正后重新分析、超时重试；确认执行后再读取 `task-report-generator` 正文并注入执行提示词。只修改已发现技能的正文时，**下次读取就会生效，无需修改 JavaScript 或重启插件**；已发送的历史消息不会被追溯替换。新增、重命名或修改 frontmatter 由宿主目录监听更新发现结果。修改已安装 npm 包可能被升级覆盖，长期定制宜使用项目或用户技能目录。
 
-当 `prompt-check` 未找到、读取失败、正文为空或禁止模型调用时，命令提示具体原因，并使用以新版技能为模板的内置需求确认流程。例如：`未找到 prompt-check 技能，使用内置需求确认流程。` 读取被宿主中止不属于正常降级，不应继续发送执行提示词。
+当 `prompt-check` 未找到、读取失败、正文为空或禁止模型调用时，命令提示具体原因，并使用以新版技能为模板的内置需求确认流程。例如：`未找到 prompt-check 技能，使用内置需求确认流程。` `sol-decision-council` 或 `task-report-generator` 不可用时同样提示具体原因，并继续当前流程或按全局规则输出报告。读取被宿主中止不属于正常降级，不应继续发送执行提示词。
 
 原生服务读取时保留完整正文；通过模型的 `skill` 工具加载长技能后，仍可能受到宿主上下文压缩策略的工具结果裁剪，尤其是长安装路径下的 `issue-to-pr`。本插件不修改宿主压缩策略；显式 `/issue-to-pr` 调用使用原生指令注入，不走工具结果裁剪路径。
 
@@ -122,7 +123,7 @@ Desktop 可使用其插件界面或内置命令管理已初始化的 profile。�
 
 ### 流程
 
-1. **读取指导** — 原生服务读取当前 `prompt-check`，组合用户原始 prompt；不可用时提示原因并使用新版内置流程
+1. **读取指导** — 原生服务读取当前 `prompt-check` 与 `sol-decision-council`，组合用户原始 prompt；不可用时提示原因并使用新版内置流程
 2. **先探索再复述** — 复述前要求用只读工具确认真实代码（入口文件、现有实现、相关测试、项目约定）；不臆测路径、接口签名与既有行为
 3. **只分析不执行** — 禁止文件写入、依赖安装、构建、测试、Git 写操作及写入类工具，不输出代码/补丁/具体实施方案
 4. **不确定项当场提问** — 用 `dev_ask` 把「会影响实现方向、又无法从代码或需求推出」的关键不确定项做成「题目 + 2-4 个选项」一次性问完
@@ -136,7 +137,7 @@ Desktop 可使用其插件界面或内置命令管理已初始化的 profile。�
    | 否 — 意图不正确 | 输入修正说明 → 重新复述 → 再次确认（可循环） |
    | 在确认卡选择取消或使用宿主放弃入口 | 结束，命令不发送执行提示词 |
 
-7. **开始工作** — 原始任务与已确认意图一并发给代理，按原任务类型和授权范围自主执行，不重复要求确认实施计划；准备开工时读取 `task-report-generator`，按统一结构输出最终报告；只有新的重大不确定项、破坏性操作、未授权外部写入或范围变化需要再问
+7. **开始工作** — 原始任务与已确认意图一并发给代理，按原任务类型和授权范围自主执行，不重复要求确认实施计划；确认后由代码读取 `task-report-generator` 并注入执行提示词，按统一结构输出最终报告；只有新的重大不确定项、破坏性操作、未授权外部写入或范围变化需要再问
 
 确认卡中直接输入文字沿用原有行为：作为已确认的补充说明，直接开工；若需要重新分析，请选择「否」。放弃补充/修正输入会返回确认卡。取消入口和快捷键由宿主客户端决定；本次 Web 验收中 Esc 未取消问题卡，应使用卡片的取消选项或「放弃整组问题」按钮。没有交互界面时返回无法确认意图的错误，不自动视为用户同意。
 
@@ -242,7 +243,7 @@ Desktop 可使用其插件界面或内置命令管理已初始化的 profile。�
 
 `prompts/APPEND_SYSTEM.md` 在插件加载时注册为一个独立的 prompt section，追加到系统提示词末尾，原有提示词逐字保留。
 
-`appendSystem` 默认为 `true`。若已有个人或组织规则，可在 profile 的 `cordis.patch.yml` 为插件配置 `false`，保留五个任务命令、`/dev-resume`、`dev_ask` 和八个内置 Skill：
+`appendSystem` 默认为 `true`。若已有个人或组织规则，可在 profile 的 `cordis.patch.yml` 为插件配置 `false`，保留五个任务命令、`/dev-resume`、`dev_ask` 和九个内置 Skill：
 
 ```yaml
 - id: dev-workflow
@@ -282,6 +283,7 @@ dsh-dev-workflow/
 │   └── APPEND_SYSTEM.md         # 追加到系统提示词末尾的全局规则
 ├── skills/
 │   ├── prompt-check/SKILL.md     # 需求理解与确认的主要指导
+│   ├── sol-decision-council/SKILL.md # 太阳议会决策方法论
 │   ├── task-report-generator/SKILL.md # 最终交付报告结构
 │   ├── project-audit-review/SKILL.md
 │   ├── issue-to-pr/SKILL.md
@@ -292,7 +294,7 @@ dsh-dev-workflow/
 ├── lib/
 │   ├── index.js                 # 插件入口：注册命令、工具、技能、提示词 section
 │   ├── append-system.js         # 追加系统提示词
-│   ├── skills.js                # 原生 Skill 注册与 prompt-check 读取
+│   ├── skills.js                # 原生 Skill 注册与分阶段技能读取
 │   ├── pre-check.js             # /dev-pre-check 意图校验
 │   ├── pending-intent.js        # 会话内待确认任务与一次性恢复
 │   ├── dev-prompts.js           # 四个 dev 命令
@@ -321,7 +323,7 @@ for f in lib/*.js test/*.mjs; do node --check "$f"; done
 npm pack --dry-run
 ```
 
-八套测试覆盖命令流程、原生附件、确认恢复、Skill 注册与读取、工具 schema、客户端渲染、提示词追加语义及版本日志完整性。打包预览应包含 `lib/*.js`、`prompts/APPEND_SYSTEM.md`、`cordis.patch.yml` 与八个 `skills/<name>/SKILL.md`，不能仅凭仓库存在这些文件就判定安装包完整。
+八套测试覆盖命令流程、原生附件、确认恢复、Skill 注册与读取、工具 schema、客户端渲染、提示词追加语义及版本日志完整性。打包预览应包含 `lib/*.js`、`prompts/APPEND_SYSTEM.md`、`cordis.patch.yml` 与九个 `skills/<name>/SKILL.md`，不能仅凭仓库存在这些文件就判定安装包完整。
 
 v0.8.0 新增四个随包技能并适配 DSH `0.3.0-rc.4` 与 cordis `~4.2.1`，同步依赖声明、测试 fixture 与版本说明；本地 `npm ci`、八套自动化测试、语法检查与 `npm pack --dry-run` 通过，未在真实 DSH 会话或浏览器中做手工验收。
 

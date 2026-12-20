@@ -205,7 +205,10 @@ for (const devType of [undefined, ...devTypes()]) {
   assert.ok(agent.sent[0].includes("唯一技能正文：按用户目标探索"));
   assert.ok(!agent.sent[0].includes("## 内置 Prompt Check"));
   assert.ok(agent.sent[0].includes("最终确认由命令提供交互卡"));
-  assert.deepEqual(lookups, [["prompt-check", { cwd: "/tmp/skill-project", scope: agent, signal }]]);
+  assert.deepEqual(lookups, [
+    ["prompt-check", { cwd: "/tmp/skill-project", scope: agent, signal }],
+    ["sol-decision-council", { cwd: "/tmp/skill-project", scope: agent, signal }],
+  ]);
   assert.ok(!out.notices.join("|").includes("内置"));
   check(`${devType?.command ?? "dev-pre-check"} 使用技能且取消不执行`, true);
 }
@@ -220,11 +223,69 @@ for (const devType of [undefined, ...devTypes()]) {
   ], { get: async () => skillDefinition(`技能正文版本-${++calls}`) });
   const agent = makeAgent(bus, "已核实意图");
   await runPreCheck(ctx, agent, "原始任务", undefined);
-  assert.ok(agent.sent[0].includes("技能正文版本-1"));
-  assert.ok(agent.sent[1].includes("技能正文版本-2") && !agent.sent[1].includes("技能正文版本-1"));
+  assert.ok(agent.sent[0].includes("技能正文版本-1") && agent.sent[0].includes("技能正文版本-2"));
+  assert.ok(agent.sent[1].includes("技能正文版本-3") && !agent.sent[1].includes("技能正文版本-1"));
   assert.ok(agent.sent[1].includes("只改文档"));
   assert.ok(agent.sent[2].includes("原始任务") && agent.sent[2].includes("已核实意图"));
+  assert.ok(agent.sent[2].includes("技能正文版本-5"));
   check("修正后重新读取技能并保留任务与确认意图", true);
+}
+
+{
+  const bodies = {
+    "prompt-check": "复述阶段指导正文",
+    "sol-decision-council": "太阳议会方法正文",
+    "task-report-generator": "最终报告规范正文",
+  };
+  const lookups = [];
+  const skills = {
+    get: async (name) => {
+      lookups.push(name);
+      return { ...skillDefinition(bodies[name] ?? ""), name };
+    },
+  };
+  const { ctx, bus } = makeCtx([pick("intent-confirm", "是 — 意图正确，开始执行")], skills);
+  const agent = makeAgent(bus, "复述");
+  const out = await runPreCheck(ctx, agent, "原始任务", undefined);
+  assert.equal(out.cancelled, false);
+  assert.ok(agent.sent[0].includes("复述阶段指导正文"));
+  assert.ok(agent.sent[0].includes("太阳议会方法正文"));
+  assert.ok(!agent.sent[0].includes("最终报告规范正文"));
+  assert.ok(agent.sent[1].includes("最终报告规范正文"));
+  assert.ok(!agent.sent[1].includes("太阳议会方法正文"));
+  assert.deepEqual(lookups, ["prompt-check", "sol-decision-council", "task-report-generator"]);
+  check("复述阶段注入太阳议会，确认执行后注入报告规范", true);
+}
+
+{
+  const skills = {
+    get: async (name) => ({
+      ...skillDefinition(name === "task-report-generator" ? "报告规范正文" : "其他技能正文"),
+      name,
+    }),
+  };
+  const { ctx, bus } = makeCtx([pick("intent-confirm", "是 — 意图正确，开始执行")], skills);
+  const agent = makeAgent(bus, "复述");
+  await runDevCommand(ctx, agent, "任务", undefined, devTypes()[0]);
+  assert.ok(agent.sent[0].includes("其他技能正文") && !agent.sent[0].includes("报告规范正文"));
+  assert.ok(agent.sent[1].includes("报告规范正文"));
+  check("dev 命令确认后注入报告规范", true);
+}
+
+{
+  const skills = {
+    get: async (name) => name === "task-report-generator"
+      ? undefined
+      : { ...skillDefinition("技能正文"), name },
+  };
+  const { ctx, bus } = makeCtx([pick("intent-confirm", "是 — 意图正确，开始执行")], skills);
+  const agent = makeAgent(bus, "复述");
+  const out = await runPreCheck(ctx, agent, "任务", undefined);
+  assert.equal(out.cancelled, false);
+  assert.ok(out.notices.join("|").includes("未找到 task-report-generator 技能"));
+  assert.ok(agent.sent[1].includes("未找到 task-report-generator 技能"));
+  assert.ok(agent.sent[1].includes("请在回复开头向用户说明"));
+  check("task-report-generator 不可用时明示降级并继续执行", true);
 }
 
 for (const [label, skills, warning] of [
@@ -290,7 +351,7 @@ for (const devType of devTypes()) {
     ctx.get = (name) => name === "workingDirectory" ? { get: () => cwd } : originalGet(name);
     const agent = makeAgent(bus, "确认", "/original-project");
     await runDevCommand(ctx, agent, "任务", undefined, devTypes()[0]);
-    assert.deepEqual(lookups, [cwd]);
+    assert.deepEqual(lookups, [cwd, cwd, cwd]);
     assert.ok(agent.sent[1].includes("Rust") && agent.sent[1].includes("cargo test"));
     check("切换工作目录后技能与验收探测均使用当前项目", true);
   } finally {
