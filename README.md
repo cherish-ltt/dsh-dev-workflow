@@ -328,13 +328,13 @@ npm pack --dry-run
 
 八套测试覆盖命令流程、原生附件、确认恢复、Skill 注册与读取、工具 schema、客户端渲染、提示词追加语义及版本日志完整性。打包预览应包含 `lib/*.js`、`prompts/APPEND_SYSTEM.md`、`cordis.patch.yml` 与九个 `skills/<name>/SKILL.md`，不能仅凭仓库存在这些文件就判定安装包完整。
 
-v0.10.1 扩充九个随包技能 `description` 的中英文触发说法并细化负向边界；本地九套自动化测试、语法检查与 `npm pack --dry-run` 通过，未在真实 DSH 会话中验证触发路由效果。
+v0.10.1 扩充九个随包技能 `description` 的中英文触发说法并细化负向边界；本地九套自动化测试、语法检查与 `npm pack --dry-run` 通过。
 
-v0.10.0 重写九个随包技能的 `description` 以聚焦触发路由与负向边界，测试改用 YAML 解析 frontmatter；本地九套自动化测试、语法检查与 `npm pack --dry-run` 通过，未在真实 DSH 会话中验证触发路由效果。
+v0.10.0 重写九个随包技能的 `description` 以聚焦触发路由与负向边界，测试改用 YAML 解析 frontmatter；本地九套自动化测试、语法检查与 `npm pack --dry-run` 通过。
 
-v0.9.0 更新 `task-report-generator` 并新增 `sol-decision-council` 随包技能，复述阶段注入 `sol-decision-council`、确认执行后注入 `task-report-generator`；本地八套自动化测试、语法检查与 `npm pack --dry-run` 通过，未在真实 DSH 会话中做手工验收。
+v0.9.0 更新 `task-report-generator` 并新增 `sol-decision-council` 随包技能，复述阶段注入 `sol-decision-council`、确认执行后注入 `task-report-generator`；本地八套自动化测试、语法检查与 `npm pack --dry-run` 通过。
 
-v0.8.0 新增四个随包技能并适配 DSH `0.3.0-rc.4` 与 cordis `~4.2.1`，同步依赖声明、测试 fixture 与版本说明；本地 `npm ci`、八套自动化测试、语法检查与 `npm pack --dry-run` 通过，未在真实 DSH 会话或浏览器中做手工验收。
+v0.8.0 新增四个随包技能并适配 DSH `0.3.0-rc.4` 与 cordis `~4.2.1`，同步依赖声明、测试 fixture 与版本说明；本地 `npm ci`、八套自动化测试、语法检查与 `npm pack --dry-run` 通过。
 
 v0.4.0 的官方 Web 验收覆盖混合附件的修正、补充与执行，同进程确认恢复，以及多选点击、键盘预览、窄屏长内容和多行补充提交。验收使用本地确定性模型，未验证真实模型或其他客户端；最终独立鼠标悬停复验因浏览器审批超时未完成，相关移动事件由客户端回归测试覆盖。完整记录见 [v0.4.0 发布说明](https://github.com/cherish-ltt/dsh-dev-workflow/releases/tag/v0.4.0)。
 
