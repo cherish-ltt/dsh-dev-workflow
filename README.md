@@ -15,7 +15,7 @@
 ## 安装
 
 ```bash
-dsh plugin --profile web add @ghyper9023/dsh-dev-workflow@0.10.1
+dsh plugin --profile web add @ghyper9023/dsh-dev-workflow@0.10.2
 ```
 
 装完按宿主提示启用或重启对应客户端。把 `web` 换成你的 profile 名即可（内置模板包括 `web`、`headless`、`acp`、`sdk`、`sdk-minimal`）；`dev-*` 的确认卡需要交互界面。`desktop` 由 Electron 管理，npm CLI 不接受其插件管理请求，见[安装细节](#安装细节)。
@@ -24,7 +24,8 @@ dsh plugin --profile web add @ghyper9023/dsh-dev-workflow@0.10.1
 
 | 插件版本 | DSH 基准 | 兼容说明 |
 |---|---|---|
-| `0.10.1` | `0.3.0-rc.4` | 本版精确支持该宿主版本，已验证官方服务；其他版本及客户端需独立验证。 |
+| `0.10.2` | `0.3.0-rc.4` | 本版精确支持该宿主版本，已验证官方服务；其他版本及客户端需独立验证。 |
+| `0.10.1` | `0.3.0-rc.4` | 上一版本的依赖声明基准；本版未重新测试该历史组合。 |
 | `0.10.0` | `0.3.0-rc.4` | 上一版本的依赖声明基准；本版未重新测试该历史组合。 |
 | `0.9.0` | `0.3.0-rc.4` | 上一版本的依赖声明基准；本版未重新测试该历史组合。 |
 | `0.8.0` | `0.3.0-rc.4` | 上一版本的依赖声明基准；本版未重新测试该历史组合。 |
@@ -256,7 +257,7 @@ Desktop 可使用其插件界面或内置命令管理已初始化的 profile。�
 
 配置按宿主的配置更新及插件重新加载流程生效；重新设为 `true` 或移除该配置项即可恢复默认追加。值必须是布尔值，字符串 `"false"` 等无效值会明确报错。该开关只控制本插件的追加 section，不删除历史消息、不修改 Skill 正文，也不解除 `/dev-*` 的意图确认要求；不保证在途命令能无中断切换。
 
-使用新版八节规则：基本原则、思考流程、执行流程、编码规范、Debug 规范、Git 规范、最终报告、最高优先级。最终报告要求结果、自我 Review 和可观察的前后对比；未验证的预期必须标明。全文见 [`prompts/APPEND_SYSTEM.md`](prompts/APPEND_SYSTEM.md)，不包含本机路径或额外配置引用。
+使用新版八节规则：基本原则、思考流程、执行流程、编码规范、Debug 规范、Git 规范、最终报告、最高优先级。思考流程包含「轻量实测与零污染规范」；最终报告要求结果、自我 Review 和可观察的前后对比；未验证的预期必须标明。全文见 [`prompts/APPEND_SYSTEM.md`](prompts/APPEND_SYSTEM.md)，不包含本机路径或额外配置引用。
 
 实现要点：
 
@@ -281,7 +282,7 @@ dsh-dev-workflow/
 │   └── release.yml              # 推送 v* tag 创建 GitHub Release
 ├── .version/
 │   ├── UNRELEASED.md            # 未发布变更
-│   └── RELEASE-v0.10.1.md         # 版本日志，同时作为 Release 正文
+│   └── RELEASE-v0.10.2.md         # 版本日志，同时作为 Release 正文
 ├── prompts/
 │   └── APPEND_SYSTEM.md         # 追加到系统提示词末尾的全局规则
 ├── skills/
@@ -327,6 +328,8 @@ npm pack --dry-run
 ```
 
 八套测试覆盖命令流程、原生附件、确认恢复、Skill 注册与读取、工具 schema、客户端渲染、提示词追加语义及版本日志完整性。打包预览应包含 `lib/*.js`、`prompts/APPEND_SYSTEM.md`、`cordis.patch.yml` 与九个 `skills/<name>/SKILL.md`，不能仅凭仓库存在这些文件就判定安装包完整。
+
+v0.10.2 更新追加系统提示词中的全局规则，新增「轻量实测与零污染规范」；本地九套自动化测试、语法检查与 `npm pack --dry-run` 通过。
 
 v0.10.1 扩充九个随包技能 `description` 的中英文触发说法并细化负向边界；本地九套自动化测试、语法检查与 `npm pack --dry-run` 通过。
 
