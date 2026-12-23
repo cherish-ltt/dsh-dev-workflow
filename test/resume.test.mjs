@@ -30,14 +30,21 @@ class Questions extends Service {
 	constructor(ctx) { super(ctx, "userQuestions"); }
 	ask(request) {
 		if (request.agent.noUi) throw new UserQuestionError("No answerer", "NO_PROVIDER");
-		// Keep aborted requests answerable so late replies exercise the workflow's own guard.
-		return new Promise((resolve, reject) => request.agent.questions.push({
-			request, resolve,
-			answer(label, custom = "") {
-				resolve({ answers: [{ id: request.questions[0].id, selected: label ? [label] : [], custom }] });
-			},
-			escape() { reject(new UserQuestionError("Cancelled", "ASK_CANCELLED")); },
-		}));
+		// Keep aborted requests answerable so late replies exercise the workflow's own guard,
+		// while resolving abort immediately when no late answer is needed.
+		return new Promise((resolve, reject) => {
+			const entry = {
+				request, resolve,
+				answer(label, custom = "") {
+					resolve({ answers: [{ id: request.questions[0].id, selected: label ? [label] : [], custom }] });
+				},
+				escape() { reject(new UserQuestionError("Cancelled", "ASK_CANCELLED")); },
+			};
+			request.signal?.addEventListener("abort", () => {
+				reject(new UserQuestionError("Aborted", "ASK_ABORTED"));
+			}, { once: true });
+			request.agent.questions.push(entry);
+		});
 	}
 }
 
@@ -102,9 +109,42 @@ test("confirmation recovery through native command and session services", async 
 	}
 	function start(agent, line, attachments = []) {
 		const controller = new AbortController();
-		const done = root.commands.execute(agent, line, attachments, controller.signal);
+		const isWorkflowCommand = /^\/(?:dev-|perf-)/u.test(line.trim());
+		const settledByCommandId = new Map();
+		const waiters = new Map();
+		const off = isWorkflowCommand
+			? root.on(workflow.WORKFLOW_SETTLED_EVENT, (session, settledResult, commandId) => {
+				if (session !== agent.session) return;
+				const waiter = waiters.get(commandId);
+				if (waiter) {
+					waiters.delete(commandId);
+					off();
+					waiter(settledResult);
+				} else {
+					settledByCommandId.set(commandId, settledResult);
+				}
+			}, { global: true })
+			: () => {};
+		const launch = root.commands.execute(agent, line, attachments, controller.signal);
+		const done = launch.then(async (exec) => {
+			if (!isWorkflowCommand || !exec || exec.result.kind !== "success") {
+				off();
+				return exec;
+			}
+			const result = settledByCommandId.has(exec.commandId)
+				? (off(), settledByCommandId.get(exec.commandId))
+				: await new Promise((resolve) => { waiters.set(exec.commandId, resolve); });
+			return { ...exec, launchResult: exec.result, result };
+		}, (error) => {
+			off();
+			throw error;
+		});
 		done.catch(() => {});
-		const operation = { controller, done };
+		const abort = () => {
+			controller.abort();
+			root.emit("dev-workflow/abort", agent.session);
+		};
+		const operation = { controller: { abort }, launch, done };
 		operations.push(operation);
 		return operation;
 	}
@@ -119,12 +159,15 @@ test("confirmation recovery through native command and session services", async 
 	}
 	async function suspend(agent, command = "dev-feat", task = TASK, attachments = []) {
 		const operation = start(agent, `/${command} ${task}`, attachments);
+		const launch = await operation.launch;
+		assert.equal(launch.result.kind, "success", "command RPC must settle immediately to unlock composer");
 		const old = await question(agent);
 		assert.equal(old.request.questions[0].id, "intent-confirm");
 		assert.equal(Object.hasOwn(old.request.questions[0], "detail"), false);
 		assert.equal(Object.hasOwn(old.request.questions[0], "intent"), false);
 		operation.controller.abort();
-		await assert.rejects(operation.done, { name: "AbortError" });
+		const settled = await operation.done;
+		assert.equal(settled.result.kind, "error");
 		assert.equal(executions(agent).length, 0);
 		return old;
 	}
@@ -215,7 +258,7 @@ test("confirmation recovery through native command and session services", async 
 				assert.equal(Object.hasOwn(second.request.questions[0], "detail"), false);
 				assert.match(textOf(agent.sent[1]), /Keep the public API/u);
 				original.controller.abort();
-				await assert.rejects(original.done, { name: "AbortError" });
+				assert.equal((await original.done).result.kind, "error");
 				const resumed = start(agent, "/dev-resume");
 				const fresh = await question(agent);
 				assert.ok(!JSON.stringify(fresh.request.questions).includes("Full report"));
@@ -288,7 +331,7 @@ test("confirmation recovery through native command and session services", async 
 			assert.equal(agent.questions.length, 2);
 			assert.equal(first.request.signal.aborted, false);
 			firstResume.controller.abort();
-			await assert.rejects(firstResume.done, { name: "AbortError" });
+			assert.equal((await firstResume.done).result.kind, "error");
 			const secondResume = start(agent, "/dev-resume");
 			const second = await question(agent);
 			first.answer(ACCEPT);
@@ -314,7 +357,7 @@ test("confirmation recovery through native command and session services", async 
 			const ownQuestion = await question(agent);
 			assert.equal(agent.analyses, 1);
 			ownResume.controller.abort();
-			await assert.rejects(ownResume.done, { name: "AbortError" });
+			assert.equal((await ownResume.done).result.kind, "error");
 			const replacement = start(agent, "/dev-fix Replacement task");
 			const replacementQuestion = await question(agent);
 			old.answer(ACCEPT);
@@ -323,7 +366,7 @@ test("confirmation recovery through native command and session services", async 
 			assert.equal(executions(agent).length, 0);
 			assert.equal(replacementQuestion.request.signal.aborted, false);
 			replacement.controller.abort();
-			await assert.rejects(replacement.done, { name: "AbortError" });
+			assert.equal((await replacement.done).result.kind, "error");
 			const resumed = start(agent, "/dev-resume");
 			const fresh = await question(agent);
 			assert.match(fresh.request.questions[0].detail, /\/dev-fix[\s\S]*Replacement task/u);
@@ -412,7 +455,7 @@ test("confirmation recovery through native command and session services", async 
 				setImmediate(() => { complete(agent, turn); original.controller.abort(); });
 			} });
 			original = start(agent, `/dev-feat ${TASK}`);
-			await assert.rejects(original.done, { name: "AbortError" });
+			assert.equal((await original.done).result.kind, "error");
 			assert.equal(agent.questions.length, 0);
 			assert.equal(executions(agent).length, 0);
 			await accept(agent, start(agent, "/dev-resume"));
@@ -436,7 +479,7 @@ test("confirmation recovery through native command and session services", async 
 				const original = start(agent, `/dev-feat ${TASK}`);
 				await delay(550);
 				original.controller.abort();
-				await assert.rejects(original.done, { name: "AbortError" });
+				assert.equal((await original.done).result.kind, "error");
 				assert.equal(agent.questions.length, 0);
 				await noPending(agent);
 				assert.equal(executions(agent).length, 0);
@@ -448,7 +491,7 @@ test("confirmation recovery through native command and session services", async 
 			const original = start(agent, `/dev-feat ${TASK}`);
 			await delay(550);
 			original.controller.abort();
-			await assert.rejects(original.done, { name: "AbortError" });
+			assert.equal((await original.done).result.kind, "error");
 			assert.equal(agent.questions.length, 0);
 			await noPending(agent);
 		});
@@ -463,13 +506,13 @@ test("confirmation recovery through native command and session services", async 
 			await nextTurn();
 			assert.equal(agent.analyses, 2);
 			original.controller.abort();
-			await assert.rejects(original.done, { name: "AbortError" });
+			assert.equal((await original.done).result.kind, "error");
 			await noPending(agent);
 			assert.equal(executions(agent).length, 0);
 		});
 
 		for (const missingService of [false, true]) {
-			await t.test(`${missingService ? "missing question service" : "NO_PROVIDER"} prevents execution but retains a completed report`, async () => {
+			await t.test(`${missingService ? "missing question service fails fast" : "NO_PROVIDER prevents execution and retains a completed report"}`, async () => {
 				const agent = await makeAgent({ noUi: !missingService });
 				if (missingService) await questions.dispose();
 				try {
@@ -480,9 +523,14 @@ test("confirmation recovery through native command and session services", async 
 				} finally {
 					if (missingService) { questions = root.plugin(Questions); await questions; }
 				}
-				agent.noUi = false;
-				await accept(agent, start(agent, "/dev-resume"));
-				assert.equal(agent.analyses, 1);
+				if (missingService) {
+					assert.equal(agent.analyses, 0);
+					await noPending(agent);
+				} else {
+					agent.noUi = false;
+					await accept(agent, start(agent, "/dev-resume"));
+					assert.equal(agent.analyses, 1);
+				}
 			});
 		}
 
@@ -527,7 +575,7 @@ test("confirmation recovery through native command and session services", async 
 			agent.detach();
 			assert.equal(active.request.signal.aborted, true);
 			active.answer(ACCEPT);
-			await assert.rejects(original.done, /cannot append outside a SessionStore/u);
+			assert.equal((await original.done).result.kind, "error");
 			await noPendingDetached(agent);
 			assert.equal(executions(agent).length, 0);
 		});

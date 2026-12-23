@@ -202,5 +202,64 @@ const fakeSkills = (map) => ({
 	check("无交互界面返回 noUi 且零消息", out.noUi === true && agent.sent.length === 0);
 }
 
+// ---- 6. 通过真实 CommandRuntime 注册：/perf-deep-optimize 与 /dev-pre-check 立即返回释放输入框，后台继续提问
+{
+	const { Context, Service } = await import("@deepseek-ai/cordis");
+	const { default: CommandRuntime } = await import("@deepseek-ai/dsh-commands");
+	const { SessionStore } = await import("@deepseek-ai/dsh-session-store");
+	const { default: SessionProjectionRegistry } = await import("@deepseek-ai/dsh-session-projection");
+	const { SystemPrompt } = await import("@deepseek-ai/dsh-system-prompt");
+	const { default: ToolRuntime } = await import("@deepseek-ai/dsh-tools");
+	const workflow = await import("../lib/index.js");
+	const { MemorySessionData } = await import("./memory-session-data.mjs");
+
+	const asked = [];
+	class BlockingQuestions extends Service {
+		constructor(ctx) { super(ctx, "userQuestions"); }
+		ask(request) {
+			return new Promise((resolve, reject) => {
+				asked.push({ request, resolve, reject });
+				request.signal?.addEventListener("abort", () => {
+					reject(new UserQuestionError("aborted", "ASK_ABORTED"));
+				}, { once: true });
+			});
+		}
+	}
+
+	const root = new Context();
+	let detach;
+	try {
+		await root.plugin(CommandRuntime);
+		await root.plugin(MemorySessionData);
+		await root.plugin(SessionStore);
+		await root.plugin(SessionProjectionRegistry);
+		await root.plugin(SystemPrompt);
+		await root.plugin(ToolRuntime);
+		await root.plugin(BlockingQuestions);
+		await root.plugin(workflow);
+
+		const data = await root.sessionData.create("non-blocking-composer", { cwd: "/tmp" });
+		const session = root.sessions.prepare(data, { mode: "create" });
+		detach = root.sessions.enter(session);
+		root.sessions.announce(session);
+		const agent = { session, status: "idle", followup() {} };
+
+		// 即使提问卡尚未作答，commands.execute 也必须立即 settle（不能阻塞 DSH 输入框）
+		for (const line of ["/perf-deep-optimize", "/dev-pre-check"]) {
+			const before = asked.length;
+			const exec = await Promise.race([
+				root.commands.execute(agent, line, [], new AbortController().signal),
+				new Promise((_, reject) => setTimeout(() => reject(new Error(`${line} blocked composer`)), 500)),
+			]);
+			check(`${line} 命令立即返回 success 释放输入框`, exec?.result?.kind === "success");
+			await new Promise((r) => setTimeout(r, 20));
+			check(`${line} 后台正常弹出提问卡`, asked.length === before + 1);
+		}
+	} finally {
+		detach?.();
+		await root.fiber.dispose();
+	}
+}
+
 console.log(failures === 0 ? "\nALL PASS" : `\n${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);

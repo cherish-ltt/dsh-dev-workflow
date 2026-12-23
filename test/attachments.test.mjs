@@ -103,8 +103,28 @@ try {
 		agents.push(agent);
 		return agent;
 	}
-	const run = (agent, line, attachments = submitted, signal = new AbortController().signal) =>
-		root.commands.execute(agent, line, attachments, signal);
+	const run = async (agent, line, attachments = submitted, signal = new AbortController().signal) => {
+		let settle;
+		const settled = new Promise((resolve) => { settle = resolve; });
+		const off = root.on(workflow.WORKFLOW_SETTLED_EVENT, (session, result) => {
+			if (session !== agent.session) return;
+			off();
+			settle(result);
+		}, { global: true });
+		try {
+			const exec = await root.commands.execute(agent, line, attachments, signal);
+			if (exec?.result.kind !== "success") {
+				off();
+				return exec;
+			}
+			// 验证命令 RPC 本身立即返回（不会阻塞 DSH 输入框），实际结果由后台工作流收敛
+			const finalResult = await settled;
+			return { ...exec, launchResult: exec.result, result: finalResult };
+		} catch (error) {
+			off();
+			throw error;
+		}
+	};
 
 	for (const name of ["dev-pre-check", "dev-feat", "dev-fix", "dev-refactor", "dev-test"]) {
 		const agent = await makeAgent([answer(redo), answer(undefined, "Only change the layout"), answer(supplement), answer(undefined, "Keep the file content")]);
@@ -149,9 +169,9 @@ try {
 			await run(agent, `/${name}${cancelled ? " Task" : ""}`);
 			assert.equal(agent.sent.length, cancelled ? 1 : 0);
 		}
-		const controller = new AbortController();
-		const aborted = await makeAgent([(request) => { controller.abort(); return answer(accept)(request); }]);
-		await assert.rejects(run(aborted, `/${name} Task`, submitted, controller.signal), /abort/iu);
+		const aborted = await makeAgent([(request) => { root.emit("dev-workflow/abort", aborted.session); return answer(accept)(request); }]);
+		const abortedOut = await run(aborted, `/${name} Task`, submitted);
+		assert.equal(abortedOut.result.kind, "error");
 		assert.equal(aborted.sent.length, 1);
 	}
 	console.log("PASS every command preserves task cancellation, confirmation cancellation and abort boundaries");
@@ -188,7 +208,7 @@ try {
 	const noUiResult = await run(noUi, "/dev-fix Task");
 	assert.equal(noUiResult.result.kind, "error");
 	assert.match(noUiResult.result.text, /没有交互式界面/u);
-	assert.equal(noUi.sent.length, 1);
+	assert.equal(noUi.sent.length, 0, "missing question service fails synchronously before starting agent work");
 	await root.plugin(Questions);
 	const noProvider = await makeAgent([() => { throw new UserQuestionError("No answerer", "NO_PROVIDER"); }]);
 	assert.equal((await run(noProvider, "/dev-fix Task")).result.kind, "error");
