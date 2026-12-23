@@ -1,7 +1,7 @@
 {
   "name": "@ghyper9023/dsh-dev-workflow",
-  "version": "0.11.2",
-  "description": "DSH 版 dev 工作流：/dev-pre-check、/perf-deep-optimize、/dev-feat、/dev-fix、/dev-refactor、/dev-test、/dev-resume 与 dev_ask 结构化提问工具",
+  "version": "0.12.0",
+  "description": "DSH 版 dev 工作流：/dev-pre-check、/perf-deep-optimize、/dev-feat、/dev-fix、/dev-refactor、/dev-test、/dev-resume、/dev-todos 与 dev_ask、dev_todo 工具及每轮动态提醒钩子",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
