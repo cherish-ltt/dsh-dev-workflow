@@ -152,7 +152,7 @@ const fakeSkills = (map) => ({
 	check("确认后按顺序读取技能", true);
 }
 
-// ---- 3. 准备阶段取消：不发送阶段 2、不加载技能
+// ---- 3. 准备阶段取消：不发送阶段 2、不加载技能；同时验证宿主剥离「（推荐）」后缀时仍附带完整详情
 {
 	const loaded = [];
 	const skills = {
@@ -161,11 +161,16 @@ const fakeSkills = (map) => ({
 			return undefined;
 		},
 	};
-	const { ctx, bus } = makeCtx([pickBoth("性能与内存平衡（推荐）", "仅优化内部实现（推荐）")], skills);
+	const { ctx, bus } = makeCtx([pickBoth("性能与内存平衡", "仅优化内部实现")], skills);
 	const agent = makeAgent(bus, `用户取消优化\n${PERF_MARKER_CANCELLED}`);
 	const out = await runPerfDeepOptimize(ctx, agent, "优化缓存", undefined);
 	check("准备阶段取消不发阶段 2", out.cancelled === true && agent.sent.length === 1);
 	check("准备阶段取消不加载执行技能", loaded.length === 0);
+	check(
+		"宿主剥离「（推荐）」后缀后仍拼入完整选项详情",
+		agent.sent[0].includes("性能与内存平衡（推荐） — 兼顾速度提升与内存控制，不明显增加内存占用。")
+			&& agent.sent[0].includes("仅优化内部实现（推荐） — 严格保持 Public API 与输入/输出数据格式兼容，只优化内部算法与结构。"),
+	);
 }
 
 // ---- 4. 无参数时不弹目标输入框，直接针对当前项目整体并支持自定义输入
