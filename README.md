@@ -15,7 +15,7 @@
 ## 安装
 
 ```bash
-dsh plugin --profile web add @ghyper9023/dsh-dev-workflow@0.10.2
+dsh plugin --profile web add @ghyper9023/dsh-dev-workflow@0.11.0
 ```
 
 装完按宿主提示启用或重启对应客户端。把 `web` 换成你的 profile 名即可（内置模板包括 `web`、`headless`、`acp`、`sdk`、`sdk-minimal`）；`dev-*` 的确认卡需要交互界面。`desktop` 由 Electron 管理，npm CLI 不接受其插件管理请求，见[安装细节](#安装细节)。
@@ -24,7 +24,8 @@ dsh plugin --profile web add @ghyper9023/dsh-dev-workflow@0.10.2
 
 | 插件版本 | DSH 基准 | 兼容说明 |
 |---|---|---|
-| `0.10.2` | `0.3.0-rc.4` | 本版精确支持该宿主版本，已验证官方服务；其他版本及客户端需独立验证。 |
+| `0.11.0` | `0.3.0-rc.4` | 本版精确支持该宿主版本，已验证官方服务；其他版本及客户端需独立验证。 |
+| `0.10.2` | `0.3.0-rc.4` | 上一版本的依赖声明基准；本版未重新测试该历史组合。 |
 | `0.10.1` | `0.3.0-rc.4` | 上一版本的依赖声明基准；本版未重新测试该历史组合。 |
 | `0.10.0` | `0.3.0-rc.4` | 上一版本的依赖声明基准；本版未重新测试该历史组合。 |
 | `0.9.0` | `0.3.0-rc.4` | 上一版本的依赖声明基准；本版未重新测试该历史组合。 |
@@ -303,7 +304,7 @@ dsh-dev-workflow/
 │   └── release.yml              # 推送 v* tag 创建 GitHub Release
 ├── .version/
 │   ├── UNRELEASED.md            # 未发布变更
-│   └── RELEASE-v0.10.2.md         # 版本日志，同时作为 Release 正文
+│   └── RELEASE-v0.11.0.md         # 版本日志，同时作为 Release 正文
 ├── prompts/
 │   └── APPEND_SYSTEM.md         # 追加到系统提示词末尾的全局规则
 ├── skills/
@@ -321,6 +322,7 @@ dsh-dev-workflow/
 │   ├── append-system.js         # 追加系统提示词
 │   ├── skills.js                # 原生 Skill 注册与分阶段技能读取
 │   ├── pre-check.js             # /dev-pre-check 意图校验
+│   ├── perf-deep-optimize.js    # /perf-deep-optimize 深度性能优化
 │   ├── pending-intent.js        # 会话内待确认任务与一次性恢复
 │   ├── dev-prompts.js           # 四个 dev 命令
 │   ├── dev-ask.js               # dev_ask 工具定义与校验
@@ -330,6 +332,7 @@ dsh-dev-workflow/
 │   └── client.js                # 客户端半：选项预览右侧面板
 └── test/
     ├── commands.test.mjs        # 命令与意图确认流程
+    ├── perf-deep-optimize.test.mjs # /perf-deep-optimize 本地问卷与两阶段流程
     ├── attachments.test.mjs     # 真实命令注册与附件接纳、传递、拒绝边界
     ├── resume.test.mjs          # 中止恢复、报告完整性与一次性确认
     ├── skills.test.mjs          # 原生注册、优先级、正文重读与不可用处理
@@ -348,7 +351,9 @@ for f in lib/*.js test/*.mjs; do node --check "$f"; done
 npm pack --dry-run
 ```
 
-八套测试覆盖命令流程、原生附件、确认恢复、Skill 注册与读取、工具 schema、客户端渲染、提示词追加语义及版本日志完整性。打包预览应包含 `lib/*.js`、`prompts/APPEND_SYSTEM.md`、`cordis.patch.yml` 与九个 `skills/<name>/SKILL.md`，不能仅凭仓库存在这些文件就判定安装包完整。
+九套测试覆盖命令流程、深度性能优化、原生附件、确认恢复、Skill 注册与读取、工具 schema、客户端渲染、提示词追加语义及版本日志完整性。打包预览应包含 `lib/*.js`、`prompts/APPEND_SYSTEM.md`、`cordis.patch.yml` 与九个 `skills/<name>/SKILL.md`，不能仅凭仓库存在这些文件就判定安装包完整。
+
+v0.11.0 新增 `/perf-deep-optimize` 深度性能优化两阶段命令（本地直出前置问卷附带选项详情 + 只读源码探查与特殊业务约束确认 + `deep-optimize` / `task-report-generator` 执行与报告），并对齐九个随包技能至最新规范；本地九套自动化测试、语法检查与 `npm pack --dry-run` 通过。
 
 v0.10.2 更新追加系统提示词中的全局规则，新增「轻量实测与零污染规范」；本地九套自动化测试、语法检查与 `npm pack --dry-run` 通过。
 
