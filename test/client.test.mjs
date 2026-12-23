@@ -374,7 +374,7 @@ check("重复扫描幂等", body.querySelectorAll("[data-dsh-dev-ask-preview]").
 // 5. 样式只注入一次
 check("样式只注入一次", styleTags.length === 1, String(styleTags.length));
 
-const previewFixture = JSON.parse(readFileSync(new URL("./fixtures/dsh-preview-0.3.0-rc.4.json", import.meta.url), "utf8"));
+const previewFixture = JSON.parse(readFileSync(new URL("./fixtures/dsh-preview-0.3.0-rc.5.json", import.meta.url), "utf8"));
 const renderedBody = cardBody(null, [0, 1], previewFixture.question.options.map((option) => option.label), true);
 const renderedDetail = renderedBody.children[0];
 renderedDetail.replaceChildren(el("div", {}, ...previewFixture.rendered.map(renderedNode)));

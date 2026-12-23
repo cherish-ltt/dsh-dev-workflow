@@ -1,5 +1,5 @@
 {
-  "source": "@deepseek-ai/dsh-client-ui-primitives@0.3.0-rc.4/src/client/markdown/MarkdownText.tsx + render.tsx",
+  "source": "@deepseek-ai/dsh-client-ui-primitives@0.3.0-rc.5/src/client/markdown/MarkdownText.tsx + render.tsx",
   "question": {
     "header": "预览",
     "question": "选择组合？",
