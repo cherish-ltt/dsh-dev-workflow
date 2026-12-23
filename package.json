@@ -1,7 +1,7 @@
 {
   "name": "@ghyper9023/dsh-dev-workflow",
   "version": "0.10.2",
-  "description": "DSH 版 dev 工作流：/dev-pre-check、/dev-feat、/dev-fix、/dev-refactor、/dev-test、/dev-resume 与 dev_ask 结构化提问工具",
+  "description": "DSH 版 dev 工作流：/dev-pre-check、/perf-deep-optimize、/dev-feat、/dev-fix、/dev-refactor、/dev-test、/dev-resume 与 dev_ask 结构化提问工具",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
@@ -19,7 +19,7 @@
     "skills/"
   ],
   "scripts": {
-    "test": "node test/commands.test.mjs && node test/attachments.test.mjs && node test/resume.test.mjs && node test/tool-schema.test.mjs && node test/client.test.mjs && node test/append-system.test.mjs && node test/skills.test.mjs && node test/version.test.mjs"
+    "test": "node test/commands.test.mjs && node test/perf-deep-optimize.test.mjs && node test/attachments.test.mjs && node test/resume.test.mjs && node test/tool-schema.test.mjs && node test/client.test.mjs && node test/append-system.test.mjs && node test/skills.test.mjs && node test/version.test.mjs"
   },
   "license": "MIT OR Apache-2.0",
   "author": "cherish-ltt",
