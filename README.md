@@ -15,7 +15,7 @@
 ## 安装
 
 ```bash
-dsh plugin --profile web add @ghyper9023/dsh-dev-workflow@0.11.1
+dsh plugin --profile web add @ghyper9023/dsh-dev-workflow@0.11.2
 ```
 
 装完按宿主提示启用或重启对应客户端。把 `web` 换成你的 profile 名即可（内置模板包括 `web`、`headless`、`acp`、`sdk`、`sdk-minimal`）；`dev-*` 的确认卡需要交互界面。`desktop` 由 Electron 管理，npm CLI 不接受其插件管理请求，见[安装细节](#安装细节)。
@@ -24,7 +24,8 @@ dsh plugin --profile web add @ghyper9023/dsh-dev-workflow@0.11.1
 
 | 插件版本 | DSH 基准 | 兼容说明 |
 |---|---|---|
-| `0.11.1` | `0.3.0-rc.4` | 本版精确支持该宿主版本，已验证官方服务；其他版本及客户端需独立验证。 |
+| `0.11.2` | `0.3.0-rc.4` | 本版精确支持该宿主版本，已验证官方服务；其他版本及客户端需独立验证。 |
+| `0.11.1` | `0.3.0-rc.4` | 上一版本的依赖声明基准；本版未重新测试该历史组合。 |
 | `0.11.0` | `0.3.0-rc.4` | 上一版本的依赖声明基准；本版未重新测试该历史组合。 |
 | `0.10.2` | `0.3.0-rc.4` | 上一版本的依赖声明基准；本版未重新测试该历史组合。 |
 | `0.10.1` | `0.3.0-rc.4` | 上一版本的依赖声明基准；本版未重新测试该历史组合。 |
@@ -305,7 +306,7 @@ dsh-dev-workflow/
 │   └── release.yml              # 推送 v* tag 创建 GitHub Release
 ├── .version/
 │   ├── UNRELEASED.md            # 未发布变更
-│   └── RELEASE-v0.11.1.md         # 版本日志，同时作为 Release 正文
+│   └── RELEASE-v0.11.2.md         # 版本日志，同时作为 Release 正文
 ├── prompts/
 │   └── APPEND_SYSTEM.md         # 追加到系统提示词末尾的全局规则
 ├── skills/
@@ -353,6 +354,8 @@ npm pack --dry-run
 ```
 
 九套测试覆盖命令流程、深度性能优化、原生附件、确认恢复、Skill 注册与读取、工具 schema、客户端渲染、提示词追加语义及版本日志完整性。打包预览应包含 `lib/*.js`、`prompts/APPEND_SYSTEM.md`、`cordis.patch.yml` 与九个 `skills/<name>/SKILL.md`，不能仅凭仓库存在这些文件就判定安装包完整。
+
+v0.11.2 修复 `/perf-deep-optimize` 选中推荐项时因宿主剥离「（推荐）」后缀导致提示词丢失选项详情的问题；本地九套自动化测试、语法检查与 `npm pack --dry-run` 通过。
 
 v0.11.1 修复 `/dev-pre-check`、`/perf-deep-optimize` 等长耗时命令在 DSH `0.3.0-rc.4` 下阻塞 `SubmitMachine` 导致输入框残留命令文本且卡死的问题；本地九套自动化测试、语法检查与 `npm pack --dry-run` 通过。
 
