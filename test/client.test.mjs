@@ -108,6 +108,15 @@ class Node {
 		}
 		return null;
 	}
+	appendChild(child) { return this.append(child); }
+	removeChild(child) {
+		const idx = this.childNodes.indexOf(child);
+		if (idx >= 0) {
+			this.childNodes.splice(idx, 1);
+			child.parentElement = null;
+		}
+		return child;
+	}
 	querySelectorAll(selector) {
 		const found = [];
 		const walk = (node) => {
@@ -199,12 +208,18 @@ globalThis.window = { __ModuleLoader__: { load: (value) => { spec = value; } } }
 
 const bodies = [];
 const transcripts = [];
+const todoPanels = [];
 const styleTags = [];
 globalThis.document = {
 	head: { appendChild: (tag) => styleTags.push(tag) },
 	createElement: (tagName) => el(tagName),
+	createTextNode: (value) => text(value),
 	querySelector: (selector) => styleTags.find((tag) => matchList(tag, selector)) ?? null,
-	querySelectorAll: (selector) => (selector === "[data-question-scroll]" ? bodies.filter((body) => matchList(body, selector)) : transcripts.filter((node) => matchList(node, selector))),
+	querySelectorAll: (selector) => {
+		if (selector === "[data-question-scroll]") return bodies.filter((body) => matchList(body, selector));
+		if (selector === '[data-testid="todo-panel"]') return todoPanels.filter((panel) => matchList(panel, selector));
+		return transcripts.filter((node) => matchList(node, selector));
+	},
 	body: el("body"),
 };
 
@@ -447,7 +462,33 @@ unloadTitle.parentElement = unloadTitled;
 bodies.push(unloadTitled);
 observers[0].callback();
 check("卸载前卡片前置标题保持 lead 标记", unloadTitle.dataset.dshDevAskLead === "" && unloadTitled.dataset.dshDevAskPanel === "");
+
+// 原生 TodoPanel 已完成项灰色 + 删除线增强（#id 不加删除线）
+const doneContent = el("span", { class: "Todo_content" }, "#2 实现核心逻辑");
+const pendingContent = el("span", { class: "Todo_content" }, "#3 运行验证");
+const doneItem = el("li", { "data-status": "completed" }, el("span", { class: "Todo_glyph" }), doneContent);
+const pendingItem = el("li", { "data-status": "pending" }, el("span", { class: "Todo_glyph" }), pendingContent);
+const todoPanel = el("section", { "data-testid": "todo-panel" }, el("ul", {}, doneItem, pendingItem));
+todoPanels.push(todoPanel);
+observers[0].callback();
+check(
+	"TodoPanel 已完成项拆分 #id 与删除线标题",
+	doneContent.dataset.dshDevTodoFormatted === "" &&
+		doneContent.children.length === 2 &&
+		doneContent.children[0].dataset.dshDevTodoId === "" &&
+		doneContent.children[0].textContent === "#2" &&
+		doneContent.children[1].dataset.dshDevTodoTitle === "" &&
+		doneContent.children[1].textContent === "实现核心逻辑" &&
+		pendingContent.dataset.dshDevTodoFormatted === undefined,
+);
+check(
+	"注入样式包含已完成项灰色删除线且 #id 无删除线规则",
+	styleTags[0].textContent.includes('[data-dsh-dev-todo-id]{color:var(--dsw-alias-label-tertiary);text-decoration:none') &&
+		styleTags[0].textContent.includes('[data-dsh-dev-todo-title]{color:var(--dsw-alias-label-tertiary);text-decoration:line-through}'),
+);
+
 disposers.forEach((dispose) => dispose());
+check("插件卸载后恢复 TodoPanel 已完成项原文", doneContent.dataset.dshDevTodoFormatted === undefined && doneContent.textContent === "#2 实现核心逻辑");
 check("插件卸载后断开全部观察器", observers.every((observer) => !observer.active) && resizeObservers.every((observer) => !observer.active));
 check("插件卸载后恢复全部卡片和历史正文", bodies.every((node) => node.dataset.dshDevAskPanel === undefined && node.querySelectorAll("*").every((child) => child.dataset.dshDevAskHidden === undefined && child.style.display !== "none")) && previewHistory.dataset.dshDevAskHidden === undefined && previewHistory.style.display !== "none");
 check("插件卸载后清除前置标题标记", unloadTitle.dataset.dshDevAskLead === undefined && unloadTitled.dataset.dshDevAskPanel === undefined);

@@ -52,11 +52,12 @@ fiber.update({ appendSystem: false });
 await fiber.await();
 check("关闭追加时原提示词完全保留", renderPrompt(await root.systemPrompt.assemble({})) === before);
 assert.deepEqual(root.commands.list(agent), commands);
-assert.equal(commands.length, 7);
+assert.equal(commands.length, 8);
 assert.ok(root.tools.get("dev_ask"));
+assert.ok(root.tools.get("dev_todo"));
 assert.deepEqual(await root.skills.list(), skills);
 assert.equal(skills.length, 9);
-console.log("PASS 关闭追加不影响七个命令、工具和九个 Skill");
+console.log("PASS 关闭追加不影响八个命令、工具和九个 Skill");
 
 fiber.update({ appendSystem: true });
 await fiber.await();

@@ -158,19 +158,21 @@ try {
 	await entry;
 	assert.deepEqual((await root.skills.list()).map((skill) => skill.name), names);
 	assert.deepEqual(root.commands.list(agent).map((command) => command.name), [
-		"dev-feat", "dev-fix", "dev-pre-check", "dev-refactor", "dev-resume", "dev-test", "perf-deep-optimize",
+		"dev-feat", "dev-fix", "dev-pre-check", "dev-refactor", "dev-resume", "dev-test", "dev-todos", "perf-deep-optimize",
 	]);
 	assert.ok(root.tools.get("dev_ask"));
+	assert.ok(root.tools.get("dev_todo"));
 	const entrySkill = await root.skills.get("prompt-check");
 	assert.deepEqual(await loadPromptCheck(entry.ctx, agent), { instruction: renderSkillContent(entrySkill) });
 	await entry.dispose();
 	assert.deepEqual(await root.skills.list(), []);
 	assert.deepEqual(root.commands.list(agent), []);
 	assert.equal(root.tools.get("dev_ask"), undefined);
+	assert.equal(root.tools.get("dev_todo"), undefined);
 	const reloadedEntry = root.plugin(workflow);
 	await reloadedEntry;
 	assert.equal((await root.skills.list()).length, 9);
-	assert.equal(root.commands.list(agent).length, 7);
+	assert.equal(root.commands.list(agent).length, 8);
 	await reloadedEntry.dispose();
 	console.log("PASS real plugin entry mounts its skill child and permits optional registry reads");
 	console.log("\nALL PASS");

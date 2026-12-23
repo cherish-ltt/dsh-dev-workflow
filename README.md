@@ -1,6 +1,6 @@
 # @ghyper9023/dsh-dev-workflow
 
-> [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 dev 工作流插件：六个任务命令（含 `/perf-deep-optimize`）、`/dev-resume` 确认恢复、`dev_ask` 结构化提问工具、九个原生 Skill 与追加全局规则。
+> [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 dev 工作流插件：六个任务命令（含 `/perf-deep-optimize`）、`/dev-resume` 确认恢复、`/dev-todos` 清单查看、`dev_ask` 结构化提问、`dev_todo` 会话级任务清单、每轮动态上下文提醒钩子、九个原生 Skill 与追加全局规则。
 
 ## 核心理念
 
@@ -52,7 +52,10 @@ DSH 会检查插件声明的兼容范围；不要用 `alpha` 或强制忽略兼�
 | `/dev-refactor` | 斜杠命令 | 重构 |
 | `/dev-test` | 斜杠命令 | 测试补充 |
 | `/dev-resume` | 斜杠命令 | 在原会话恢复最近一次完整待确认报告 |
+| `/dev-todos` | 斜杠命令 | 查看当前会话的全部 `dev_todo` 任务清单 |
 | `dev_ask` | 工具 | 结构化提问：需求澄清、方案取舍、分轮追问 |
+| `dev_todo` | 工具 | 会话级多步骤任务清单：支持批量创建、依赖环校验、持久化回放与原生 TodoPanel 同步 |
+| 每轮动态提醒 | `agent/pre-step` 钩子 | 不破坏 Prompt Cache：每轮用户输入后自动注入 Todo 清单状态与模糊澄清提醒 |
 | `prompt-check` | Skill | 先探索真实项目，再复述需求并等待确认 |
 | `sol-decision-council` | Skill | 太阳议会：先查证、多轮提案问答与终版蓝图签署的方法论指导 |
 | `task-report-generator` | Skill | 任务收尾统一输出结果、前后对比、自我 Review 与重述预测 |
@@ -266,6 +269,23 @@ Desktop 可使用其插件界面或内置命令管理已初始化的 profile。�
 - 多选时预览与勾选集合独立，可查看未选项或取消勾选后的说明；聚焦或移动鼠标不改变选择，不触发提交，勾选和提交沿用宿主交互
 
 实现上，`preview` 被合并进带专属标识的问题级 `detail` 字段（DSH 服务端 schema 不接受选项级 preview），由客户端插件解析渲染成右侧面板。其他普通问题详情中的「选项 1」等标题保留为正文，不会被当作预览拆分或隐藏。
+
+## `dev_todo` 任务清单与每轮动态提醒
+
+### `dev_todo` 工具与 `/dev-todos`
+
+- 支持 `create`（单条 `subject` 或 `tasks[]` 批量创建）、`update`（状态/标题/说明/`activeForm`/`addBlockedBy`/`removeBlockedBy` 与循环依赖拦截）、`list`、`get`、`delete`（软删除）、`clear`（清空并重置编号）。
+- **会话级持久化与原生面板同步**：变更时写入 `plugin:dev-workflow/dev-todo`（`ignorable: true`）会话插件记录以支持恢复与 fork，并同步写入 DSH 原生 `todo/write` 事件驱动输入框上方 TodoPanel；`lib/client.js` 会为已完成项补充灰色 + 删除线样式（`#id` 不加删除线）。
+- 可随时运行 `/dev-todos` 查看当前会话完整清单（按进行中 / 待办 / 已完成分组）。
+
+### 每轮动态上下文提醒（`turn-reminders`）
+
+通过 DSH 标准的 `agent/pre-step` waterfall（`{ prepend: true }`）在包含用户新输入（`source.kind === "user"`）的 step 末尾追加一条 `source.kind = "dev-workflow-reminders"`、`form: "snapshot"` 的 `<system-reminder>` 消息：
+
+- **零破坏 Prompt Cache**：完全不修改 `systemPrompt`，仅在用户消息后追加可折叠的 context 灰条；工具结果步与纯内部上下文步不重复注入。
+- **内置两项提醒**：
+  1. **Todo 状态提醒**：实时读取当前会话的 `dev_todo` 状态（空 / 未完成 / 全部完成），防范只在首轮维护、中途转向未同步改写旧单、上一任务全完成后新需求未先 `clear` 再建单三大注意力漂移问题；同时在新一轮自动重同步原生 TodoPanel。
+  2. **模糊澄清提醒**：遇到任意模糊、不明确或存在多路径的内容时禁止臆测，优先调用 `dev_ask` 确认；强调“查清代码/运行现状与替新需求做决策分开”。
 
 ## 追加系统提示词
 
