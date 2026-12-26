@@ -15,7 +15,7 @@
 ## 安装
 
 ```bash
-dsh plugin --profile web add @ghyper9023/dsh-dev-workflow@0.13.0
+dsh plugin --profile web add @ghyper9023/dsh-dev-workflow@0.14.0
 ```
 
 装完按宿主提示启用或重启对应客户端。把 `web` 换成你的 profile 名即可（内置模板包括 `web`、`headless`、`acp`、`sdk`、`sdk-minimal`）；`dev-*` 的确认卡需要交互界面。`desktop` 由 Electron 管理，npm CLI 不接受其插件管理请求，见[安装细节](#安装细节)。
@@ -24,14 +24,15 @@ dsh plugin --profile web add @ghyper9023/dsh-dev-workflow@0.13.0
 
 | 插件版本 | DSH 基准 | 兼容说明 |
 |---|---|---|
-| `0.13.0` | `0.3.0-rc.5` | 本版精确支持该宿主版本，已验证官方服务；其他版本及客户端需独立验证。 |
+| `0.14.0` | `0.4.0-rc.1` | 本版精确支持该宿主版本，已验证官方服务；其他版本及客户端需独立验证。 |
 
 <details>
-<summary>历史版本兼容记录（0.1.1 – 0.12.0）</summary>
+<summary>历史版本兼容记录（0.1.1 – 0.13.0）</summary>
 
 | 插件版本 | DSH 基准 | 兼容说明 |
 |---|---|---|
-| `0.12.0` | `0.3.0-rc.4` | 上一版本的依赖声明基准；本版已升级宿主依赖，未重新测试该历史组合。 |
+| `0.13.0` | `0.3.0-rc.5` | 上一版本的依赖声明基准；本版已升级宿主依赖，未重新测试该历史组合。 |
+| `0.12.0` | `0.3.0-rc.4` | 历史版本的依赖声明基准，本轮未重新测试。 |
 | `0.11.2` | `0.3.0-rc.4` | 历史版本的依赖声明基准，本轮未重新测试。 |
 | `0.11.1` | `0.3.0-rc.4` | 历史版本的依赖声明基准，本轮未重新测试。 |
 | `0.11.0` | `0.3.0-rc.4` | 历史版本的依赖声明基准，本轮未重新测试。 |
@@ -336,7 +337,7 @@ dsh-dev-workflow/
 │   └── release.yml              # 推送 v* tag 创建 GitHub Release
 ├── .version/
 │   ├── UNRELEASED.md            # 未发布变更
-│   └── RELEASE-v0.13.0.md         # 版本日志，同时作为 Release 正文
+│   └── RELEASE-v0.14.0.md         # 版本日志，同时作为 Release 正文
 ├── prompts/
 │   └── APPEND_SYSTEM.md         # 追加到系统提示词末尾的全局规则
 ├── skills/
@@ -384,6 +385,8 @@ npm pack --dry-run
 ```
 
 九套测试覆盖命令流程、深度性能优化、原生附件、确认恢复、Skill 注册与读取、工具 schema、客户端渲染、提示词追加语义及版本日志完整性。打包预览应包含 `lib/*.js`、`prompts/APPEND_SYSTEM.md`、`cordis.patch.yml` 与九个 `skills/<name>/SKILL.md`，不能仅凭仓库存在这些文件就判定安装包完整。
+
+v0.14.0 适配 DSH `0.4.0-rc.1` 与 `@deepseek-ai/cordis ~4.3.0`，升级全部 `@deepseek-ai/dsh-*` 依赖与测试 fixture；本地十套自动化测试与 `npm pack --dry-run` 通过。
 
 v0.13.0 适配 DSH `0.3.0-rc.5`，升级全部 `@deepseek-ai/dsh-*` 依赖与测试 fixture，并在 `README.md` 折叠历史版本兼容表（默认仅展示最新版）；本地十套自动化测试与 `npm pack --dry-run` 通过。
 
